@@ -11,6 +11,7 @@ This tool is built to run on **Wikimedia Cloud Services (Toolforge)**. It allows
 * **Multi-Tenant Architecture**: Host multiple distinct events (e.g., `/event/dhaka-editathon`, `/event/wiki-loves-earth`) simultaneously from a single deployment.
 * **Wikimedia OAuth 2.0 Integration**: Secure login using Wikimedia accounts. Only the event creator or the superadmin can manage an event.
 * **Live Stats Polling**: A continuous backend worker queries Wikimedia APIs every 5 minutes. The frontend pulls these stats every 30 seconds to provide a "live" feel.
+* **Optional Articles-Created Ranking**: When creating or editing an event, the organizer can choose to rank the leaderboard by **Articles Created** instead of total edits. Only new pages created in the chosen namespaces during the event period are counted — namespace **0** (the main / article namespace) by default, e.g. `0, 118` also counts Drafts. This is opt-in; events without it behave exactly as before. A user's contributions are summed across all of the event's target wikis into one combined total, so the same user on several projects appears once.
 * **Graceful Conclusion**: When an event's end time is reached, the UI automatically transitions to an "Event has ended" state, and the background poller stops querying the API for that event, safely preserving the final tallies in the database.
 * **Modern UI**: A responsive, glassmorphism-inspired design with real-time UI updates.
 
@@ -131,8 +132,8 @@ toolforge jobs load jobs.yaml
 ## 🛡️ Guidelines & Security
 
 1. **Superadmin Privileges**: By default, the system recognizes the user `MdsShakil` as the superadmin in `backend/auth.py`. The superadmin can edit and delete *any* event. To change the superadmin, update the username logic in `backend/auth.py`.
-2. **Database Migrations**: Because this uses SQLite (`app.db`), schema changes require a migration script (like `migrate_v2.py`) or manually deleting the `app.db` file to recreate the tables from scratch.
-3. **API Limits**: The background poller is designed to fetch in 5-minute increments using `uclimit=max` to respect Wikimedia API rate limits. Be cautious about lowering the 5-minute sleep interval, as polling too frequently for events with hundreds of users could trigger API blocks.
+2. **Database Migrations**: Because this uses SQLite (`app.db`), schema changes require a migration script (like `migrate_v2.py` / `migrate_v3.py`) or manually deleting the `app.db` file to recreate the tables from scratch. After pulling a change that adds columns, run the matching migration, e.g. `python migrate_v3.py` for the articles-created ranking columns.
+3. **API Limits**: The background poller is designed to fetch in 5-minute increments using `uclimit=max` to respect Wikimedia API rate limits. Be cautious about lowering the 5-minute sleep interval, as polling too frequently for events with hundreds of users could trigger API blocks. Articles-created events make one extra `usercontribs` call (with `ucshow=new`) per wiki per editor per cycle; total-edits events make no extra call.
 
 ---
 

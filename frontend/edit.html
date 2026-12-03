@@ -60,6 +60,19 @@
                         <input type="text" id="evWikis" required>
                     </div>
                     <div class="form-group">
+                        <label>Rank Leaderboard By (optional)</label>
+                        <select id="evRanking" style="width: 100%;">
+                            <option value="total_edits">Total Edits (default)</option>
+                            <option value="articles_created">Articles Created</option>
+                        </select>
+                        <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0.4rem 0 0;">Choose “Articles Created” to rank editors by new articles created in the event period instead of total edits.</p>
+                    </div>
+                    <div class="form-group" id="evNamespacesGroup" style="display: none;">
+                        <label>Article Namespaces (comma-separated IDs)</label>
+                        <input type="text" id="evNamespaces" value="0" placeholder="0">
+                        <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0.4rem 0 0;">0 = main / article namespace. Only new pages created in these namespaces are counted, e.g. “0, 118” also counts Drafts.</p>
+                    </div>
+                    <div class="form-group">
                         <label>Start Time (Your Local Time)</label>
                         <input type="datetime-local" id="evStart" required>
                     </div>
@@ -124,6 +137,13 @@
                 if (meRes.ok) currentUser = await meRes.json();
             } catch(e) {}
 
+            const rankingSelect = document.getElementById('evRanking');
+            window.toggleNamespaces = () => {
+                document.getElementById('evNamespacesGroup').style.display =
+                    rankingSelect.value === 'articles_created' ? '' : 'none';
+            };
+            rankingSelect.addEventListener('change', window.toggleNamespaces);
+
             await fetchData();
         }
 
@@ -146,6 +166,9 @@
                 document.getElementById('evName').value = eventData.name;
                 document.getElementById('evSlug').value = eventData.slug;
                 document.getElementById('evWikis').value = eventData.target_wikis;
+                document.getElementById('evRanking').value = eventData.ranking_metric || 'total_edits';
+                document.getElementById('evNamespaces').value = eventData.article_namespaces || '0';
+                window.toggleNamespaces();
                 document.getElementById('evStart').value = eventData.start_time.slice(0, 16);
                 document.getElementById('evEnd').value = eventData.end_time.slice(0, 16);
 
@@ -186,6 +209,8 @@
                 name: document.getElementById('evName').value,
                 slug: newSlug,
                 target_wikis: document.getElementById('evWikis').value,
+                ranking_metric: document.getElementById('evRanking').value,
+                article_namespaces: document.getElementById('evNamespaces').value || '0',
                 start_time: startLocal,
                 end_time: endLocal,
                 description: eventData.description

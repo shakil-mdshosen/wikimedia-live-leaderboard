@@ -55,6 +55,10 @@
                 <h3>File Uploads</h3>
                 <div class="stat-value" id="stat-uploads">0</div>
             </div>
+            <div class="glass-panel stat-card" id="stat-articles-card" style="display: none;">
+                <h3>Articles Created</h3>
+                <div class="stat-value" id="stat-articles">0</div>
+            </div>
             <div class="glass-panel stat-card">
                 <h3>Bytes Added</h3>
                 <div class="stat-value" id="stat-bytes">0</div>
@@ -76,6 +80,7 @@
                         <tr id="tableHeaders">
                             <th>Rank</th>
                             <th>Editor</th>
+                            <th id="thArticles" style="display: none;">Articles Created</th>
                             <th>Total Edits</th>
                             <th>File Uploads</th>
                             <th>Bytes Added</th>
@@ -159,7 +164,19 @@
 
                 // Update UI Headers
                 document.getElementById('eventName').textContent = eventData.name;
-                document.getElementById('eventDesc').textContent = `${eventData.description || 'Live Leaderboard'} | Target: ${eventData.target_wikis} | By: ${eventData.creator_username}`;
+                const isArticlesRanking = eventData.ranking_metric === 'articles_created';
+                const rankingNote = isArticlesRanking
+                    ? ` | Ranked by Articles Created (namespaces: ${eventData.article_namespaces || '0'})`
+                    : '';
+                document.getElementById('eventDesc').textContent = `${eventData.description || 'Live Leaderboard'} | Target: ${eventData.target_wikis} | By: ${eventData.creator_username}${rankingNote}`;
+
+                // Show the Articles Created column / stat card only for
+                // articles-created events; default events look unchanged.
+                document.getElementById('thArticles').style.display = isArticlesRanking ? '' : 'none';
+                document.getElementById('stat-articles-card').style.display = isArticlesRanking ? '' : 'none';
+                if (isArticlesRanking) {
+                    document.getElementById('stat-articles').textContent = formatNum(data.global_stats.total_articles_created || 0);
+                }
 
                 // Update Stats
                 document.getElementById('stat-edits').textContent = formatNum(data.global_stats.total_edits);
@@ -171,17 +188,18 @@
                 const tbody = document.getElementById('leaderboardBody');
                 tbody.innerHTML = '';
                 if(data.leaderboard.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="5" style="text-align: center;">No editors participating yet.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="${isArticlesRanking ? 6 : 5}" style="text-align: center;">No editors participating yet.</td></tr>`;
                     return;
                 }
 
                 data.leaderboard.forEach(entry => {
                     const row = document.createElement('tr');
                     if(entry.rank <= 3) row.classList.add(`rank-${entry.rank}`);
-                    
+
                     row.innerHTML = `
                         <td>#${entry.rank}</td>
                         <td><a href="https://meta.wikimedia.org/wiki/User:${encodeURIComponent(entry.username)}" target="_blank" style="color: var(--primary); text-decoration: none; font-weight: 600;">${entry.username}</a></td>
+                        ${isArticlesRanking ? `<td>${formatNum(entry.articles_created || 0)}</td>` : ''}
                         <td>${formatNum(entry.total_edits)}</td>
                         <td>${formatNum(entry.file_uploads)}</td>
                         <td style="color: var(--accent-green)">${formatBytes(entry.bytes_changed)}</td>

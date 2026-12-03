@@ -15,10 +15,38 @@ HEADERS = {
     "User-Agent": "WikimediaLiveLeaderboard/2.0 (https://github.com/shakil-mdshosen/wikimedia-live-leaderboard; mds.shakil@example.com)"
 }
 
-def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int]:
+def parse_article_namespaces(value) -> list[int]:
+    """Parse the event's comma-separated namespace list, e.g. "0" or "0, 118".
+
+    Namespace 0 is the main / article namespace. An empty or missing value
+    means just the main namespace. Raises ValueError on non-integer or
+    negative entries.
     """
-    Fetches the number of edits, file uploads, and bytes added for a specific user 
+    if value is None or str(value).strip() == "":
+        return [0]
+    namespaces = []
+    for part in str(value).split(","):
+        part = part.strip()
+        if not part:
+            continue
+        ns = int(part)  # raises ValueError on non-integers
+        if ns < 0:
+            raise ValueError(f"Namespace IDs must be >= 0, got {ns}")
+        if ns not in namespaces:
+            namespaces.append(ns)
+    if not namespaces:
+        return [0]
+    return namespaces
+
+
+def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int, int]:
+    """
+    Fetches the number of edits, file uploads, bytes added, and (when the
+    event ranks by articles created) articles created for a specific user
     within the given event's time boundary and target wikis.
+
+    Every metric is summed across ALL target wikis into one total per user,
+    so a user contributing on several projects is counted once, combined.
     """
     
     # Event times are stored as Bangladesh Local Time (UTC+6) in the database.
@@ -33,6 +61,16 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int]
     total_edits = 0
     file_uploads = 0
     bytes_added = 0
+    articles_created = 0
+
+    # Article creation is an opt-in ranking mode. Only make the extra API
+    # call when the event uses it, so existing total-edits events keep the
+    # same polling cost as before. getattr() keeps this working on databases
+    # created before the new columns were migrated in.
+    count_articles = getattr(event, "ranking_metric", "total_edits") == "articles_created"
+    article_namespaces = parse_article_namespaces(
+        getattr(event, "article_namespaces", "0")
+    ) if count_articles else []
     
     # Target wikis (comma separated)
     wikis = [w.strip() for w in event.target_wikis.split(",") if w.strip()]
@@ -72,7 +110,35 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int]
                 edit_params.update(data["continue"])
             else:
                 break
-                
+
+        # 1b. Count article creations (only when this event ranks by them).
+        # ucshow=new keeps only new-page creations and ucnamespace restricts
+        # them to the configured namespaces (0 = main / article namespace).
+        # Counted per wiki and summed, like total_edits above.
+        if count_articles:
+            article_params = {
+                "action": "query",
+                "format": "json",
+                "list": "usercontribs",
+                "ucuser": username,
+                "ucstart": end_str,
+                "ucend": start_str,
+                "ucdir": "older",
+                "uclimit": "max",
+                "ucprop": "ids|title|timestamp",
+                "ucshow": "new",
+                "ucnamespace": "|".join(str(ns) for ns in article_namespaces),
+            }
+            while True:
+                response = requests.get(api_url, params=article_params, headers=HEADERS)
+                response.raise_for_status()
+                data = response.json()
+                articles_created += len(data.get("query", {}).get("usercontribs", []))
+                if "continue" in data:
+                    article_params.update(data["continue"])
+                else:
+                    break
+
         # 2. Fetch Log Events (specifically for Uploads)
         # Note: If the event only targets non-Commons, this might return 0 uploads, which is fine.
         log_params = {
@@ -104,7 +170,7 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int]
             else:
                 break
 
-    return total_edits, file_uploads, bytes_added
+    return total_edits, file_uploads, bytes_added, articles_created
 
 def poll_all_active_events():
     """Iterates through all active events and updates their editors' stats."""
@@ -127,10 +193,11 @@ def poll_all_active_events():
             
             for editor in event.editors:
                 try:
-                    edits, uploads, b_added = fetch_user_stats(editor.username, event)
+                    edits, uploads, b_added, articles = fetch_user_stats(editor.username, event)
                     editor.total_edits = edits
                     editor.file_uploads = uploads
                     editor.bytes_added = b_added
+                    editor.articles_created = articles
                     db.commit()
                 except Exception as e:
                     db.rollback()
