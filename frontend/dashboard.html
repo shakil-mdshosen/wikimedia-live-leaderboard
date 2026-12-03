@@ -69,6 +69,19 @@
                         <input type="text" id="evWikis" required value="commons.wikimedia.org, bn.wikipedia.org">
                     </div>
                     <div class="form-group">
+                        <label>Rank Leaderboard By (optional)</label>
+                        <select id="evRanking" style="width: 100%;">
+                            <option value="total_edits" selected>Total Edits (default)</option>
+                            <option value="articles_created">Articles Created</option>
+                        </select>
+                        <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0.4rem 0 0;">Choose “Articles Created” to rank editors by new articles created in the event period instead of total edits.</p>
+                    </div>
+                    <div class="form-group" id="evNamespacesGroup" style="display: none;">
+                        <label>Article Namespaces (comma-separated IDs)</label>
+                        <input type="text" id="evNamespaces" value="0" placeholder="0">
+                        <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0.4rem 0 0;">0 = main / article namespace. Only new pages created in these namespaces are counted, e.g. “0, 118” also counts Drafts.</p>
+                    </div>
+                    <div class="form-group">
                         <label>Start Time (Your Local Time)</label>
                         <input type="datetime-local" id="evStart" required>
                     </div>
@@ -104,6 +117,14 @@
 
             loadMyEvents();
 
+            const rankingSelect = document.getElementById('evRanking');
+            const toggleNamespaces = () => {
+                document.getElementById('evNamespacesGroup').style.display =
+                    rankingSelect.value === 'articles_created' ? '' : 'none';
+            };
+            rankingSelect.addEventListener('change', toggleNamespaces);
+            toggleNamespaces();
+
             document.getElementById('createEventForm').addEventListener('submit', async (e) => {
                 e.preventDefault();
                 const msg = document.getElementById('formMessage');
@@ -116,6 +137,8 @@
                     name: document.getElementById('evName').value,
                     slug: document.getElementById('evSlug').value.toLowerCase(),
                     target_wikis: document.getElementById('evWikis').value,
+                    ranking_metric: document.getElementById('evRanking').value,
+                    article_namespaces: document.getElementById('evNamespaces').value || '0',
                     start_time: startLocal,
                     end_time: endLocal
                 };
@@ -134,6 +157,7 @@
                     if (!res.ok) throw new Error(data.detail);
                     
                     document.getElementById('createEventForm').reset();
+                    toggleNamespaces();
                     loadMyEvents();
                 } catch(err) {
                     msg.textContent = err.message;
@@ -166,7 +190,7 @@
                     html += `
                         <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 8px; border: 1px solid var(--glass-border);">
                             <h3 style="margin: 0 0 5px 0; display: flex; align-items: center;"><a href="/event/${e.slug}" style="color: var(--text-main); text-decoration: none;">${e.name}</a>${activeDot}</h3>
-                            <p style="margin: 0 0 15px 0; color: var(--primary); font-size: 0.85rem;">/event/${e.slug} <span style="color: var(--text-muted);">(By ${e.creator_username})</span></p>
+                            <p style="margin: 0 0 15px 0; color: var(--primary); font-size: 0.85rem;">/event/${e.slug} <span style="color: var(--text-muted);">(By ${e.creator_username})</span>${e.ranking_metric === 'articles_created' ? ` <span style="color: var(--accent-green);">· Ranked by Articles Created (ns ${e.article_namespaces || '0'})</span>` : ''}</p>
                             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                                 <a href="/event/${e.slug}" class="btn" style="text-decoration: none; padding: 4px 12px; font-size: 0.8rem; background: rgba(255,255,255,0.1);">View Leaderboard</a>
                     `;

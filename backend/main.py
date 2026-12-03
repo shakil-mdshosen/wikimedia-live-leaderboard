@@ -30,6 +30,10 @@ class EventCreate(BaseModel):
     start_time: datetime
     end_time: datetime
     target_wikis: str
+    # Optional ranking mode: "total_edits" (default) or "articles_created".
+    ranking_metric: Optional[str] = "total_edits"
+    # Comma-separated namespace IDs for article creation, "0" = main namespace.
+    article_namespaces: Optional[str] = "0"
 
 class EventOut(BaseModel):
     slug: str
@@ -39,6 +43,8 @@ class EventOut(BaseModel):
     end_time: datetime
     target_wikis: str
     creator_username: str
+    ranking_metric: str = "total_edits"
+    article_namespaces: str = "0"
 
 class EditorAdd(BaseModel):
     username: str
@@ -49,6 +55,7 @@ class LeaderboardEntry(BaseModel):
     total_edits: int
     file_uploads: int
     bytes_changed: int
+    articles_created: int = 0
 
 class LiveStats(BaseModel):
     event: EventOut
@@ -60,6 +67,40 @@ def check_event_access(event, user):
     if user.role != "superadmin" and event.creator_id != user.id:
         raise HTTPException(status_code=403, detail="Not authorized to edit this event")
 
+RANKING_METRICS = ("total_edits", "articles_created")
+
+def normalize_ranking_fields(event_data: EventCreate) -> tuple[str, str]:
+    """Validate the optional ranking fields; defaults keep old behaviour."""
+    ranking_metric = (event_data.ranking_metric or "total_edits").strip()
+    if ranking_metric not in RANKING_METRICS:
+        raise HTTPException(
+            status_code=400,
+            detail=f"ranking_metric must be one of: {', '.join(RANKING_METRICS)}",
+        )
+    try:
+        namespaces = poller.parse_article_namespaces(event_data.article_namespaces)
+    except (ValueError, TypeError):
+        raise HTTPException(
+            status_code=400,
+            detail="article_namespaces must be comma-separated namespace IDs, e.g. '0'",
+        )
+    return ranking_metric, ", ".join(str(ns) for ns in namespaces)
+
+def event_to_dict(event) -> dict:
+    # getattr() defaults keep old databases (created before the new columns
+    # were migrated in) working instead of crashing on a missing attribute.
+    return {
+        "slug": event.slug,
+        "name": event.name,
+        "description": event.description or "",
+        "start_time": event.start_time,
+        "end_time": event.end_time,
+        "target_wikis": event.target_wikis,
+        "creator_username": event.creator.username if event.creator else "Unknown",
+        "ranking_metric": getattr(event, "ranking_metric", "total_edits") or "total_edits",
+        "article_namespaces": getattr(event, "article_namespaces", "0") or "0",
+    }
+
 # Routes
 @app.get("/api/me", response_model=UserOut)
 def get_me(current_user: models.User = Depends(get_current_user)):
@@ -68,17 +109,16 @@ def get_me(current_user: models.User = Depends(get_current_user)):
 @app.get("/api/events", response_model=List[EventOut])
 def get_events(db: Session = Depends(database.get_db)):
     events = db.query(models.Event).order_by(models.Event.created_at.desc()).all()
-    return [
-        {**e.__dict__, "creator_username": e.creator.username if e.creator else "Unknown"}
-        for e in events
-    ]
+    return [event_to_dict(e) for e in events]
 
 @app.post("/api/events", response_model=EventOut)
 def create_event(event_data: EventCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(database.get_db)):
     # Check unique slug
     if db.query(models.Event).filter(models.Event.slug == event_data.slug).first():
         raise HTTPException(status_code=400, detail="Event URL slug already taken")
-        
+
+    ranking_metric, article_namespaces = normalize_ranking_fields(event_data)
+
     new_event = models.Event(
         slug=event_data.slug,
         name=event_data.name,
@@ -86,19 +126,21 @@ def create_event(event_data: EventCreate, current_user: models.User = Depends(ge
         start_time=event_data.start_time,
         end_time=event_data.end_time,
         target_wikis=event_data.target_wikis,
+        ranking_metric=ranking_metric,
+        article_namespaces=article_namespaces,
         creator_id=current_user.id
     )
     db.add(new_event)
     db.commit()
     db.refresh(new_event)
-    return {**new_event.__dict__, "creator_username": current_user.username}
+    return event_to_dict(new_event)
 
 @app.get("/api/events/{slug}", response_model=EventOut)
 def get_event(slug: str, db: Session = Depends(database.get_db)):
     event = db.query(models.Event).filter(models.Event.slug == slug).first()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
-    return {**event.__dict__, "creator_username": event.creator.username if event.creator else "Unknown"}
+    return event_to_dict(event)
 
 @app.put("/api/events/{slug}", response_model=EventOut)
 def update_event(slug: str, event_data: EventCreate, current_user: models.User = Depends(get_current_user), db: Session = Depends(database.get_db)):
@@ -111,24 +153,20 @@ def update_event(slug: str, event_data: EventCreate, current_user: models.User =
     # Check slug collision if changed
     if slug != event_data.slug and db.query(models.Event).filter(models.Event.slug == event_data.slug).first():
         raise HTTPException(status_code=400, detail="New URL slug already taken")
-        
+
+    ranking_metric, article_namespaces = normalize_ranking_fields(event_data)
+
     event.slug = event_data.slug
     event.name = event_data.name
     event.description = event_data.description
     event.start_time = event_data.start_time
     event.end_time = event_data.end_time
     event.target_wikis = event_data.target_wikis
+    event.ranking_metric = ranking_metric
+    event.article_namespaces = article_namespaces
     db.commit()
     db.refresh(event)
-    return {
-        "slug": event.slug,
-        "name": event.name,
-        "description": event.description or "",
-        "start_time": event.start_time,
-        "end_time": event.end_time,
-        "target_wikis": event.target_wikis,
-        "creator_username": event.creator.username if event.creator else "Unknown"
-    }
+    return event_to_dict(event)
 
 @app.delete("/api/events/{slug}")
 def delete_event(slug: str, current_user: models.User = Depends(get_current_user), db: Session = Depends(database.get_db)):
@@ -162,10 +200,11 @@ def add_event_editor(slug: str, editor_data: EditorAdd, db: Session = Depends(da
     
     # Fetch stats synchronously so UI immediately shows right numbers
     try:
-        edits, uploads, bytes_added = poller.fetch_user_stats(username, event)
+        edits, uploads, bytes_added, articles_created = poller.fetch_user_stats(username, event)
         new_editor.total_edits = edits
         new_editor.file_uploads = uploads
         new_editor.bytes_added = bytes_added
+        new_editor.articles_created = articles_created
         db.commit()
     except Exception as e:
         print(f"Initial fetch error for {username} in {slug}: {e}")
@@ -198,10 +237,11 @@ def refresh_event_task(event_id: int):
             
         for editor in event.editors:
             try:
-                edits, uploads, bytes_added = poller.fetch_user_stats(editor.username, event)
+                edits, uploads, bytes_added, articles_created = poller.fetch_user_stats(editor.username, event)
                 editor.total_edits = edits
                 editor.file_uploads = uploads
                 editor.bytes_added = bytes_added
+                editor.articles_created = articles_created
                 db.commit()
             except Exception as e:
                 db.rollback()
@@ -223,21 +263,34 @@ def get_event_stats(slug: str, db: Session = Depends(database.get_db)):
     event = db.query(models.Event).filter(models.Event.slug == slug).first()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
-        
-    editors = db.query(models.EventEditor).filter(models.EventEditor.event_id == event.id).order_by(models.EventEditor.total_edits.desc()).all()
-    
+
+    editors = db.query(models.EventEditor).filter(models.EventEditor.event_id == event.id).all()
+
+    # Ranking is by the event's chosen metric. Articles-created events rank
+    # by articles created (total edits breaks ties); every other event keeps
+    # the existing total-edits order. Each editor row already sums that
+    # user's contributions across ALL target wikis, so a user on several
+    # projects appears once, with a combined total.
+    ranking_metric = getattr(event, "ranking_metric", "total_edits") or "total_edits"
+    if ranking_metric == "articles_created":
+        editors.sort(key=lambda e: (getattr(e, "articles_created", 0) or 0, e.total_edits), reverse=True)
+    else:
+        editors.sort(key=lambda e: e.total_edits, reverse=True)
+
     total_editors = len(editors)
     total_edits = sum(e.total_edits for e in editors)
     total_uploads = sum(e.file_uploads for e in editors)
     bytes_added = sum(e.bytes_added for e in editors)
-    
+    total_articles_created = sum(getattr(e, "articles_created", 0) or 0 for e in editors)
+
     global_stats_dict = {
         "total_edits": total_edits,
         "total_editors": total_editors,
         "total_uploads": total_uploads,
         "bytes_added": bytes_added,
+        "total_articles_created": total_articles_created,
     }
-    
+
     leaderboard = []
     for rank, e in enumerate(editors, 1):
         leaderboard.append({
@@ -245,12 +298,11 @@ def get_event_stats(slug: str, db: Session = Depends(database.get_db)):
             "username": e.username,
             "total_edits": e.total_edits,
             "file_uploads": e.file_uploads,
-            "bytes_changed": e.bytes_added
+            "bytes_changed": e.bytes_added,
+            "articles_created": getattr(e, "articles_created", 0) or 0,
         })
-        
-    event_out = {**event.__dict__, "creator_username": event.creator.username if event.creator else "Unknown"}
-        
-    return {"event": event_out, "global_stats": global_stats_dict, "leaderboard": leaderboard}
+
+    return {"event": event_to_dict(event), "global_stats": global_stats_dict, "leaderboard": leaderboard}
 
 
 # Serve frontend statically
