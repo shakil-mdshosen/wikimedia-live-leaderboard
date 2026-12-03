@@ -11,6 +11,11 @@ from sqlalchemy.orm import Session
 from backend.database import SessionLocal
 from backend import models
 
+try:
+    from worker.wordcount import count_words
+except ImportError:  # run as a script from inside worker/
+    from wordcount import count_words
+
 HEADERS = {
     "User-Agent": "WikimediaLiveLeaderboard/2.0 (https://github.com/shakil-mdshosen/wikimedia-live-leaderboard; mds.shakil@example.com)"
 }
@@ -39,11 +44,78 @@ def parse_article_namespaces(value) -> list[int]:
     return namespaces
 
 
-def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int, int]:
+# Metric keys that can appear as columns on the public leaderboard, in
+# canonical order. The event's display_columns setting picks a subset.
+DISPLAY_METRICS = (
+    "total_edits",
+    "file_uploads",
+    "bytes_added",
+    "articles_created",
+    "words_created",
+)
+DEFAULT_DISPLAY_COLUMNS = ("total_edits", "file_uploads", "bytes_added")
+
+
+def parse_display_columns(value, ranking_metric="total_edits") -> list[str]:
+    """Parse the event's comma-separated visible-columns setting.
+
+    Unknown keys are dropped and duplicates removed. None (no choice sent,
+    or a row created before this setting existed) means the default set —
+    plus the ranking metric, so an articles-created / words-created event
+    shows the column it ranks by even before anyone touches the setting.
+    An explicitly empty string means "show no metric columns".
     """
-    Fetches the number of edits, file uploads, bytes added, and (when the
-    event ranks by articles created) articles created for a specific user
-    within the given event's time boundary and target wikis.
+    if value is None:
+        cols = list(DEFAULT_DISPLAY_COLUMNS)
+        if ranking_metric in ("articles_created", "words_created"):
+            cols.append(ranking_metric)
+        return cols
+    if str(value).strip() == "":
+        return []
+    cols = []
+    for part in str(value).split(","):
+        part = part.strip()
+        if part in DISPLAY_METRICS and part not in cols:
+            cols.append(part)
+    return [m for m in DISPLAY_METRICS if m in cols]
+
+
+def fetch_words_for_revisions(api_url: str, revids: list[int]) -> int:
+    """Count words in the given revisions, using Feather's word counting.
+
+    The revids are the creation revisions of articles the user created, so
+    this counts the words of each article as the user created it — the same
+    thing Feather reports for a submission (its FetchPageInfo counts the
+    first revision). Fetched in batches of 50 (the API's revids limit).
+    """
+    total = 0
+    for i in range(0, len(revids), 50):
+        batch = revids[i : i + 50]
+        params = {
+            "action": "query",
+            "format": "json",
+            "formatversion": "2",
+            "prop": "revisions",
+            "revids": "|".join(str(r) for r in batch),
+            "rvprop": "content",
+            "rvslots": "main",
+        }
+        response = requests.get(api_url, params=params, headers=HEADERS)
+        response.raise_for_status()
+        data = response.json()
+        for page in data.get("query", {}).get("pages", []):
+            for rev in page.get("revisions", []) or []:
+                content = rev.get("slots", {}).get("main", {}).get("content") or ""
+                total += count_words(content)
+    return total
+
+
+def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int, int, int]:
+    """
+    Fetches the number of edits, file uploads, bytes added, articles created
+    and (when the event ranks by words or shows the words column) words in
+    the articles the user created, within the event's time boundary and
+    target wikis.
 
     Every metric is summed across ALL target wikis into one total per user,
     so a user contributing on several projects is counted once, combined.
@@ -62,12 +134,24 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
     file_uploads = 0
     bytes_added = 0
     articles_created = 0
+    words_created = 0
 
-    # Article creation is an opt-in ranking mode. Only make the extra API
-    # call when the event uses it, so existing total-edits events keep the
-    # same polling cost as before. getattr() keeps this working on databases
-    # created before the new columns were migrated in.
-    count_articles = getattr(event, "ranking_metric", "total_edits") == "articles_created"
+    # Article creation is counted when the event ranks by it, ranks by
+    # words in created articles, or shows the words column. Only then do
+    # we make the extra API calls, so existing total-edits events keep the
+    # same polling cost as before. getattr() keeps this working on
+    # databases created before the new columns were migrated in.
+    ranking_metric = getattr(event, "ranking_metric", "total_edits") or "total_edits"
+    display_columns = parse_display_columns(
+        getattr(event, "display_columns", None), ranking_metric
+    )
+    count_articles = (
+        ranking_metric in ("articles_created", "words_created")
+        or "words_created" in display_columns
+    )
+    count_words = (
+        ranking_metric == "words_created" or "words_created" in display_columns
+    )
     article_namespaces = parse_article_namespaces(
         getattr(event, "article_namespaces", "0")
     ) if count_articles else []
@@ -111,10 +195,13 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
             else:
                 break
 
-        # 1b. Count article creations (only when this event ranks by them).
+        # 1b. Count article creations (only when this event ranks by them,
+        # ranks by their words, or shows the words column).
         # ucshow=new keeps only new-page creations and ucnamespace restricts
         # them to the configured namespaces (0 = main / article namespace).
-        # Counted per wiki and summed, like total_edits above.
+        # Counted per wiki and summed, like total_edits above. The creation
+        # revision IDs are kept so the words in each article as created can
+        # be counted below, exactly as Feather counts a submission.
         if count_articles:
             article_params = {
                 "action": "query",
@@ -129,15 +216,22 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
                 "ucshow": "new",
                 "ucnamespace": "|".join(str(ns) for ns in article_namespaces),
             }
+            creation_revids = []
             while True:
                 response = requests.get(api_url, params=article_params, headers=HEADERS)
                 response.raise_for_status()
                 data = response.json()
-                articles_created += len(data.get("query", {}).get("usercontribs", []))
+                contribs = data.get("query", {}).get("usercontribs", [])
+                articles_created += len(contribs)
+                for c in contribs:
+                    if c.get("revid"):
+                        creation_revids.append(c["revid"])
                 if "continue" in data:
                     article_params.update(data["continue"])
                 else:
                     break
+            if count_words and creation_revids:
+                words_created += fetch_words_for_revisions(api_url, creation_revids)
 
         # 2. Fetch Log Events (specifically for Uploads)
         # Note: If the event only targets non-Commons, this might return 0 uploads, which is fine.
@@ -170,7 +264,7 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
             else:
                 break
 
-    return total_edits, file_uploads, bytes_added, articles_created
+    return total_edits, file_uploads, bytes_added, articles_created, words_created
 
 def poll_all_active_events():
     """Iterates through all active events and updates their editors' stats."""
@@ -193,11 +287,12 @@ def poll_all_active_events():
             
             for editor in event.editors:
                 try:
-                    edits, uploads, b_added, articles = fetch_user_stats(editor.username, event)
+                    edits, uploads, b_added, articles, words = fetch_user_stats(editor.username, event)
                     editor.total_edits = edits
                     editor.file_uploads = uploads
                     editor.bytes_added = b_added
                     editor.articles_created = articles
+                    editor.words_created = words
                     db.commit()
                 except Exception as e:
                     db.rollback()

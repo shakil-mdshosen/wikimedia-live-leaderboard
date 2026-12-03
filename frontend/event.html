@@ -42,27 +42,8 @@
             </div>
         </header>
 
-        <section class="stats-grid">
-            <div class="glass-panel stat-card">
-                <h3>Total Edits</h3>
-                <div class="stat-value" id="stat-edits">0</div>
-            </div>
-            <div class="glass-panel stat-card">
-                <h3>Editors</h3>
-                <div class="stat-value" id="stat-editors">0</div>
-            </div>
-            <div class="glass-panel stat-card">
-                <h3>File Uploads</h3>
-                <div class="stat-value" id="stat-uploads">0</div>
-            </div>
-            <div class="glass-panel stat-card" id="stat-articles-card" style="display: none;">
-                <h3>Articles Created</h3>
-                <div class="stat-value" id="stat-articles">0</div>
-            </div>
-            <div class="glass-panel stat-card">
-                <h3>Bytes Added</h3>
-                <div class="stat-value" id="stat-bytes">0</div>
-            </div>
+        <section class="stats-grid" id="statsGrid">
+            <!-- Stat cards are rendered from the event's visible columns -->
         </section>
 
         <main class="glass-panel leaderboard-section">
@@ -80,10 +61,6 @@
                         <tr id="tableHeaders">
                             <th>Rank</th>
                             <th>Editor</th>
-                            <th id="thArticles" style="display: none;">Articles Created</th>
-                            <th>Total Edits</th>
-                            <th>File Uploads</th>
-                            <th>Bytes Added</th>
                         </tr>
                     </thead>
                     <tbody id="leaderboardBody">
@@ -113,6 +90,30 @@
             const sizes = ['B', 'KB', 'MB', 'GB'];
             const i = Math.floor(Math.log(bytes) / Math.log(k));
             return `${sign} ${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+        };
+
+        // One entry per metric column the board can show. The event's
+        // display_columns setting picks which of these are visible.
+        const METRICS = {
+            total_edits: { label: 'Total Edits', stat: g => formatNum(g.total_edits), cell: e => formatNum(e.total_edits) },
+            articles_created: { label: 'Articles Created', stat: g => formatNum(g.total_articles_created || 0), cell: e => formatNum(e.articles_created || 0) },
+            words_created: { label: 'Words Created', stat: g => formatNum(g.total_words_created || 0), cell: e => formatNum(e.words_created || 0) },
+            file_uploads: { label: 'File Uploads', stat: g => formatNum(g.total_uploads), cell: e => formatNum(e.file_uploads) },
+            bytes_added: { label: 'Bytes Added', stat: g => formatBytes(g.bytes_added), cell: e => `<span style="color: var(--accent-green)">${formatBytes(e.bytes_changed)}</span>` },
+        };
+        const METRIC_ORDER = ['total_edits', 'articles_created', 'words_created', 'file_uploads', 'bytes_added'];
+
+        // Columns shown on this board, in display order. The API resolves
+        // the event's display_columns setting (falling back to the default
+        // for its ranking metric); this mirrors that fallback for safety.
+        const visibleColumns = (event) => {
+            const raw = (event.display_columns || '').split(',').map(s => s.trim()).filter(Boolean);
+            if (raw.length) return METRIC_ORDER.filter(m => raw.includes(m));
+            const cols = ['total_edits', 'file_uploads', 'bytes_added'];
+            if (event.ranking_metric === 'articles_created' || event.ranking_metric === 'words_created') {
+                cols.push(event.ranking_metric);
+            }
+            return METRIC_ORDER.filter(m => cols.includes(m));
         };
 
         const toast = document.getElementById('toast');
@@ -164,31 +165,29 @@
 
                 // Update UI Headers
                 document.getElementById('eventName').textContent = eventData.name;
-                const isArticlesRanking = eventData.ranking_metric === 'articles_created';
-                const rankingNote = isArticlesRanking
+                const rankingNote = eventData.ranking_metric === 'articles_created'
                     ? ` | Ranked by Articles Created (namespaces: ${eventData.article_namespaces || '0'})`
+                    : eventData.ranking_metric === 'words_created'
+                    ? ` | Ranked by Words Created (namespaces: ${eventData.article_namespaces || '0'})`
                     : '';
                 document.getElementById('eventDesc').textContent = `${eventData.description || 'Live Leaderboard'} | Target: ${eventData.target_wikis} | By: ${eventData.creator_username}${rankingNote}`;
 
-                // Show the Articles Created column / stat card only for
-                // articles-created events; default events look unchanged.
-                document.getElementById('thArticles').style.display = isArticlesRanking ? '' : 'none';
-                document.getElementById('stat-articles-card').style.display = isArticlesRanking ? '' : 'none';
-                if (isArticlesRanking) {
-                    document.getElementById('stat-articles').textContent = formatNum(data.global_stats.total_articles_created || 0);
-                }
+                // Stat cards + table columns follow the event's visible
+                // columns setting; default events look exactly as before.
+                const visible = visibleColumns(eventData);
 
-                // Update Stats
-                document.getElementById('stat-edits').textContent = formatNum(data.global_stats.total_edits);
-                document.getElementById('stat-editors').textContent = formatNum(data.global_stats.total_editors);
-                document.getElementById('stat-uploads').textContent = formatNum(data.global_stats.total_uploads);
-                document.getElementById('stat-bytes').textContent = formatBytes(data.global_stats.bytes_added);
+                document.getElementById('statsGrid').innerHTML =
+                    `<div class="glass-panel stat-card"><h3>Editors</h3><div class="stat-value">${formatNum(data.global_stats.total_editors)}</div></div>` +
+                    visible.map(m => `<div class="glass-panel stat-card"><h3>${METRICS[m].label}</h3><div class="stat-value">${METRICS[m].stat(data.global_stats)}</div></div>`).join('');
+
+                document.getElementById('tableHeaders').innerHTML =
+                    '<th>Rank</th><th>Editor</th>' + visible.map(m => `<th>${METRICS[m].label}</th>`).join('');
 
                 // Render Table
                 const tbody = document.getElementById('leaderboardBody');
                 tbody.innerHTML = '';
                 if(data.leaderboard.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="${isArticlesRanking ? 6 : 5}" style="text-align: center;">No editors participating yet.</td></tr>`;
+                    tbody.innerHTML = `<tr><td colspan="${2 + visible.length}" style="text-align: center;">No editors participating yet.</td></tr>`;
                     return;
                 }
 
@@ -199,10 +198,7 @@
                     row.innerHTML = `
                         <td>#${entry.rank}</td>
                         <td><a href="https://meta.wikimedia.org/wiki/User:${encodeURIComponent(entry.username)}" target="_blank" style="color: var(--primary); text-decoration: none; font-weight: 600;">${entry.username}</a></td>
-                        ${isArticlesRanking ? `<td>${formatNum(entry.articles_created || 0)}</td>` : ''}
-                        <td>${formatNum(entry.total_edits)}</td>
-                        <td>${formatNum(entry.file_uploads)}</td>
-                        <td style="color: var(--accent-green)">${formatBytes(entry.bytes_changed)}</td>
+                        ${visible.map(m => `<td>${METRICS[m].cell(entry)}</td>`).join('')}
                     `;
                     tbody.appendChild(row);
                 });
