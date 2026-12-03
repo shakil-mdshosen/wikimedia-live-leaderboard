@@ -265,6 +265,25 @@ class TestWordsOrdering(unittest.TestCase):
         self.assertEqual(data["leaderboard"][0]["words_created"], 900)
 
 
+class TestNoCacheHtml(unittest.TestCase):
+    def test_html_pages_are_not_cached(self):
+        """After a deploy, a browser must not keep showing the old page
+        (e.g. a board without the Words column)."""
+        from fastapi.testclient import TestClient
+        from backend.main import app
+
+        with TestClient(app) as client:
+            for path in ["/", "/dashboard", "/event/wlc26", "/event/wlc26/edit"]:
+                res = client.get(path)
+                self.assertEqual(res.status_code, 200, path)
+                self.assertEqual(
+                    res.headers.get("cache-control"), "no-cache", path
+                )
+            # API JSON responses are unaffected.
+            res = client.get("/api/events")
+            self.assertNotEqual(res.headers.get("cache-control"), "no-cache")
+
+
 class TestMigrateV4(unittest.TestCase):
     def test_adds_columns_and_is_idempotent(self):
         db_path = os.path.join(TMPDIR, "legacy.db")

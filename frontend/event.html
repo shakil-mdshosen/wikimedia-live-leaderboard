@@ -137,7 +137,9 @@
 
         async function fetchLiveStats() {
             try {
-                const res = await fetch(`/api/events/${slug}/live-stats`);
+                // Cache buster: without it a browser can keep showing a
+                // stale board (old columns) after the settings change.
+                const res = await fetch(`/api/events/${slug}/live-stats?t=${Date.now()}`);
                 if (!res.ok) throw new Error("Failed to fetch event data");
                 const data = await res.json();
                 
