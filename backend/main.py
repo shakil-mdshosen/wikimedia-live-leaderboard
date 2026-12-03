@@ -16,6 +16,18 @@ models.Base.metadata.create_all(bind=database.engine)
 
 app = FastAPI(title="Wikimedia Live Leaderboard (Multi-Tenant)")
 
+# Browsers cache the frontend HTML pages, so after a deploy a visitor can
+# keep seeing the previous version of a page (e.g. a board without the
+# Words Created column, or with a column the organizer just hid) even
+# though the server already serves the new code. Force revalidation of
+# every HTML page so a deploy takes effect on the next visit.
+@app.middleware("http")
+async def no_cache_html(request, call_next):
+    response = await call_next(request)
+    if response.headers.get("content-type", "").startswith("text/html"):
+        response.headers["Cache-Control"] = "no-cache"
+    return response
+
 app.include_router(auth_router, prefix="/oauth", tags=["Auth"])
 
 # Pydantic Schemas
