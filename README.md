@@ -132,7 +132,7 @@ toolforge jobs load jobs.yaml
 ## 🛡️ Guidelines & Security
 
 1. **Superadmin Privileges**: By default, the system recognizes the user `MdsShakil` as the superadmin in `backend/auth.py`. The superadmin can edit and delete *any* event. To change the superadmin, update the username logic in `backend/auth.py`.
-2. **Database Migrations**: Because this uses SQLite (`app.db`), schema changes require a migration script (like `migrate_v2.py` / `migrate_v3.py`) or manually deleting the `app.db` file to recreate the tables from scratch. After pulling a change that adds columns, run the matching migration, e.g. `python migrate_v3.py` for the articles-created ranking columns.
+2. **Database Migrations**: Because this uses SQLite (`app.db`), schema changes require a migration script (like `migrate_v2.py` / `migrate_v3.py`) or manually deleting the `app.db` file to recreate the tables from scratch. The articles-created columns are also added automatically on startup (`backend/database.py`), so deploying the new code and restarting is enough — no manual migration step is needed for them.
 3. **API Limits**: The background poller is designed to fetch in 5-minute increments using `uclimit=max` to respect Wikimedia API rate limits. Be cautious about lowering the 5-minute sleep interval, as polling too frequently for events with hundreds of users could trigger API blocks. Articles-created events make one extra `usercontribs` call (with `ucshow=new`) per wiki per editor per cycle; total-edits events make no extra call.
 
 ---

@@ -271,6 +271,51 @@ class TestLiveStatsOrdering(unittest.TestCase):
         self.assertEqual(out["article_namespaces"], "0")
 
 
+class TestLegacyDatabaseStartup(unittest.TestCase):
+    """Regression test: an old DB without the new columns must still load.
+
+    Before the startup auto-migration, /api/events returned 500
+    ("no such column: events.ranking_metric") on such a DB and the event
+    list showed empty. Starting the app must add the missing columns and
+    return the old events with the defaults.
+    """
+
+    def test_old_database_loads_with_defaults(self):
+        db_path = os.path.join(TMPDIR, "legacy-startup.db")
+        conn = sqlite3.connect(db_path)
+        conn.execute("CREATE TABLE users (id INTEGER PRIMARY KEY, username VARCHAR UNIQUE, role VARCHAR, created_at DATETIME)")
+        conn.execute("INSERT INTO users VALUES (1, 'MdsShakil', 'superadmin', '2026-01-01')")
+        conn.execute("CREATE TABLE events (id INTEGER PRIMARY KEY, slug VARCHAR UNIQUE, name VARCHAR, description VARCHAR, start_time DATETIME, end_time DATETIME, target_wikis VARCHAR, creator_id INTEGER, created_at DATETIME)")
+        conn.execute("INSERT INTO events VALUES (1, 'dhaka-2026', 'Dhaka Edit-a-thon 2026', '', '2026-12-01 00:00:00', '2026-12-03 00:00:00', 'bn.wikipedia.org', 1, '2026-11-01')")
+        conn.execute("CREATE TABLE event_editors (id INTEGER PRIMARY KEY, event_id INTEGER, username VARCHAR, added_at DATETIME, total_edits INTEGER DEFAULT 0, file_uploads INTEGER DEFAULT 0, bytes_added INTEGER DEFAULT 0)")
+        conn.execute("INSERT INTO event_editors VALUES (1, 1, 'Alice', '2026-12-01', 42, 3, 1000)")
+        conn.commit()
+        conn.close()
+
+        code = (
+            "from fastapi.testclient import TestClient\n"
+            "from backend.main import app\n"
+            "with TestClient(app) as c:\n"
+            "    events = c.get('/api/events')\n"
+            "    assert events.status_code == 200, events.text\n"
+            "    assert len(events.json()) == 1\n"
+            "    assert events.json()[0]['slug'] == 'dhaka-2026'\n"
+            "    assert events.json()[0]['ranking_metric'] == 'total_edits'\n"
+            "    stats = c.get('/api/events/dhaka-2026/live-stats')\n"
+            "    assert stats.status_code == 200, stats.text\n"
+            "    assert stats.json()['global_stats']['total_articles_created'] == 0\n"
+            "    assert stats.json()['leaderboard'][0]['username'] == 'Alice'\n"
+            "print('legacy startup OK')\n"
+        )
+        env = dict(os.environ, DATABASE_URL=f"sqlite:///{db_path}")
+        result = subprocess.run(
+            [sys.executable, "-c", code],
+            cwd=os.path.dirname(os.path.dirname(os.path.abspath(__file__))),
+            env=env, capture_output=True, text=True,
+        )
+        self.assertEqual(result.returncode, 0, result.stdout + result.stderr)
+
+
 class TestMigrateV3(unittest.TestCase):
     def test_adds_columns_and_is_idempotent(self):
         db_path = os.path.join(TMPDIR, "legacy.db")

@@ -1,20 +1,12 @@
 """Add optional articles-created ranking to existing databases.
 
-Adds to `events`:
-  - ranking_metric VARCHAR DEFAULT 'total_edits'
-      ("total_edits" = existing behaviour, "articles_created" = rank by
-      new pages created in the configured namespaces)
-  - article_namespaces VARCHAR DEFAULT '0'
-      (comma-separated MediaWiki namespace IDs; 0 = main / article namespace)
+Adds to `events`: ranking_metric, article_namespaces.
+Adds to `event_editors`: articles_created.
 
-Adds to `event_editors`:
-  - articles_created INTEGER DEFAULT 0
-
-Run from the project root on Toolforge / locally after pulling:
-    python migrate_v3.py
-
-Idempotent: columns that already exist are skipped. Fresh databases do not
-need this — `models.Base.metadata.create_all` creates the columns.
+Note: the app now adds these columns itself on startup
+(`backend/database.py: ensure_optional_columns`), so this script is only
+needed for a manual migration — e.g. to check the columns before deploying.
+It is idempotent: columns that already exist are skipped.
 """
 import sqlite3
 import os
