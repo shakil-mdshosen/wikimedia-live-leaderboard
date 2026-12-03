@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey
+from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from backend.database import Base
 import datetime
@@ -7,8 +7,8 @@ class User(Base):
     __tablename__ = "users"
     
     id = Column(Integer, primary_key=True, index=True)
-    username = Column(String, unique=True, index=True)
-    role = Column(String, default="user") # 'user' or 'superadmin'
+    username = Column(String(255), unique=True, index=True)
+    role = Column(String(20), default="user") # 'user' or 'superadmin'
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     
     events = relationship("Event", back_populates="creator")
@@ -17,27 +17,27 @@ class Event(Base):
     __tablename__ = "events"
     
     id = Column(Integer, primary_key=True, index=True)
-    slug = Column(String, unique=True, index=True)
-    name = Column(String)
-    description = Column(String, default="")
+    slug = Column(String(255), unique=True, index=True)
+    name = Column(String(255))
+    description = Column(Text, default="")
     start_time = Column(DateTime)
     end_time = Column(DateTime)
-    target_wikis = Column(String, default="commons.wikimedia.org") # Comma-separated list
+    target_wikis = Column(Text, default="commons.wikimedia.org") # Comma-separated list
     # Optional ranking mode. "total_edits" (default, existing behaviour) ranks
     # by total edits; "articles_created" ranks by new pages created in the
     # namespaces listed in article_namespaces during the event period.
-    ranking_metric = Column(String, default="total_edits")
+    ranking_metric = Column(String(20), default="total_edits")
     # Comma-separated MediaWiki namespace IDs counted for article creation,
     # e.g. "0" = main / article namespace, "0, 118" = main + Draft.
     # Only used when ranking_metric is "articles_created" or "words_created",
     # or the words column is shown.
-    article_namespaces = Column(String, default="0")
+    article_namespaces = Column(String(50), default="0")
     # Comma-separated leaderboard columns shown on the public event page,
     # e.g. "total_edits,file_uploads,bytes_added,articles_created". NULL
     # means the default for the event's ranking metric (see
     # poller.parse_display_columns): the base three, plus the ranking
     # metric when it is articles_created or words_created.
-    display_columns = Column(String, nullable=True)
+    display_columns = Column(Text, nullable=True)
     creator_id = Column(Integer, ForeignKey("users.id"))
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     
@@ -49,7 +49,7 @@ class EventEditor(Base):
     
     id = Column(Integer, primary_key=True, index=True)
     event_id = Column(Integer, ForeignKey("events.id"))
-    username = Column(String, index=True)
+    username = Column(String(255), index=True)
     added_at = Column(DateTime, default=datetime.datetime.utcnow)
     
     # Aggregated Stats for THIS specific event
