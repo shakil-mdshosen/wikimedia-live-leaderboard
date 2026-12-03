@@ -22,7 +22,7 @@ This tool is built to run on **Wikimedia Cloud Services (Toolforge)**. It allows
 ## 🏗️ Architecture Stack
 
 * **Backend**: Python 3.11 + FastAPI + Uvicorn
-* **Database**: SQLite + SQLAlchemy (ORM)
+* **Database**: SQLite + SQLAlchemy (ORM) for local development; MariaDB on Toolforge ToolsDB for production — set `DATABASE_URL` to a `mysql+pymysql://...?charset=utf8mb4` URL (see `docs/mariadb-migration.md` for the full SQLite → MariaDB migration guide and the loader script).
 * **Frontend**: Vanilla HTML / CSS / JavaScript (No build step required for frontend assets)
 * **Background Worker**: Custom Python continuous loop script (`worker/poller.py`)
 * **Deployment**: Toolforge Buildservice (Cloud Native Buildpacks)

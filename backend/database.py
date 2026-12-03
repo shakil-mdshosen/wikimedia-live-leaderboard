@@ -3,15 +3,38 @@ from sqlalchemy.ext.declarative import declarative_base
 from sqlalchemy.orm import sessionmaker
 import os
 
-# Use SQLite for local development, easily swappable to MariaDB (mysql+pymysql://...) for Toolforge
-# Toolforge typically provides database credentials via environment variables.
+# Database URL from the environment. Local development defaults to a
+# SQLite file; on Toolforge the tool runs on MariaDB (ToolsDB) instead:
+#     mysql+pymysql://<user>:<pass>@tools.db.svc.wikimedia.cloud:3306/<user>__live?charset=utf8mb4
+# Set it with `toolforge envvars create DATABASE_URL` (it prompts for the
+# value; it is never committed to git). See docs/mariadb-migration.md.
 DATABASE_URL = os.environ.get("DATABASE_URL", "sqlite:///./leaderboard.db")
 
-engine = create_engine(
-    DATABASE_URL, 
-    # check_same_thread is needed only for SQLite
-    connect_args={"check_same_thread": False} if DATABASE_URL.startswith("sqlite") else {}
-)
+
+def create_engine_for_url(url: str):
+    """Build the SQLAlchemy engine for a database URL.
+
+    MariaDB gets a small pool with pre-ping (a dead pooled connection is
+    dropped instead of failing a request) — ToolsDB is shared, so do not
+    hold many idle connections. SQLite keeps its single-thread check off
+    and needs no pool settings.
+    """
+    if url.startswith("mysql"):
+        return create_engine(
+            url,
+            pool_pre_ping=True,
+            pool_size=5,
+            max_overflow=5,
+            pool_recycle=3600,
+        )
+    return create_engine(
+        url,
+        # check_same_thread is needed only for SQLite
+        connect_args={"check_same_thread": False} if url.startswith("sqlite") else {},
+    )
+
+
+engine = create_engine_for_url(DATABASE_URL)
 SessionLocal = sessionmaker(autocommit=False, autoflush=False, bind=engine)
 
 Base = declarative_base()
