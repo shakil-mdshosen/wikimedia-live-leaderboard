@@ -73,13 +73,25 @@
                         <select id="evRanking" style="width: 100%;">
                             <option value="total_edits" selected>Total Edits (default)</option>
                             <option value="articles_created">Articles Created</option>
+                            <option value="words_created">Words Created</option>
                         </select>
-                        <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0.4rem 0 0;">Choose “Articles Created” to rank editors by new articles created in the event period instead of total edits.</p>
+                        <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0.4rem 0 0;">“Articles Created” ranks by new articles created in the event period; “Words Created” ranks by the words in those articles (counted the way Feather counts them).</p>
                     </div>
                     <div class="form-group" id="evNamespacesGroup" style="display: none;">
                         <label>Article Namespaces (comma-separated IDs)</label>
                         <input type="text" id="evNamespaces" value="0" placeholder="0">
                         <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0.4rem 0 0;">0 = main / article namespace. Only new pages created in these namespaces are counted, e.g. “0, 118” also counts Drafts.</p>
+                    </div>
+                    <div class="form-group">
+                        <label>Leaderboard Columns (shown on the public board)</label>
+                        <div id="evColumns" style="display: grid; gap: 0.35rem;">
+                            <label style="display: flex; gap: 0.4rem; align-items: center; font-weight: 400; margin: 0;"><input type="checkbox" value="total_edits" checked style="width: auto;"> Total Edits</label>
+                            <label style="display: flex; gap: 0.4rem; align-items: center; font-weight: 400; margin: 0;"><input type="checkbox" value="file_uploads" checked style="width: auto;"> File Uploads</label>
+                            <label style="display: flex; gap: 0.4rem; align-items: center; font-weight: 400; margin: 0;"><input type="checkbox" value="bytes_added" checked style="width: auto;"> Bytes Added</label>
+                            <label style="display: flex; gap: 0.4rem; align-items: center; font-weight: 400; margin: 0;"><input type="checkbox" value="articles_created" style="width: auto;"> Articles Created</label>
+                            <label style="display: flex; gap: 0.4rem; align-items: center; font-weight: 400; margin: 0;"><input type="checkbox" value="words_created" style="width: auto;"> Words Created</label>
+                        </div>
+                        <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0.4rem 0 0;">Untick a column to hide it from the public leaderboard. The column the board ranks by is ticked automatically.</p>
                     </div>
                     <div class="form-group">
                         <label>Start Time (Your Local Time)</label>
@@ -120,9 +132,17 @@
             const rankingSelect = document.getElementById('evRanking');
             const toggleNamespaces = () => {
                 document.getElementById('evNamespacesGroup').style.display =
-                    rankingSelect.value === 'articles_created' ? '' : 'none';
+                    (rankingSelect.value === 'articles_created' || rankingSelect.value === 'words_created') ? '' : 'none';
             };
-            rankingSelect.addEventListener('change', toggleNamespaces);
+            // Ticking the column the board ranks by, so it is shown.
+            const syncColumnsWithRanking = () => {
+                const metric = rankingSelect.value;
+                if (metric === 'articles_created' || metric === 'words_created') {
+                    const box = document.querySelector(`#evColumns input[value="${metric}"]`);
+                    if (box) box.checked = true;
+                }
+            };
+            rankingSelect.addEventListener('change', () => { toggleNamespaces(); syncColumnsWithRanking(); });
             toggleNamespaces();
 
             document.getElementById('createEventForm').addEventListener('submit', async (e) => {
@@ -139,6 +159,7 @@
                     target_wikis: document.getElementById('evWikis').value,
                     ranking_metric: document.getElementById('evRanking').value,
                     article_namespaces: document.getElementById('evNamespaces').value || '0',
+                    display_columns: [...document.querySelectorAll('#evColumns input[type="checkbox"]:checked')].map(b => b.value).join(', '),
                     start_time: startLocal,
                     end_time: endLocal
                 };
@@ -190,7 +211,7 @@
                     html += `
                         <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 8px; border: 1px solid var(--glass-border);">
                             <h3 style="margin: 0 0 5px 0; display: flex; align-items: center;"><a href="/event/${e.slug}" style="color: var(--text-main); text-decoration: none;">${e.name}</a>${activeDot}</h3>
-                            <p style="margin: 0 0 15px 0; color: var(--primary); font-size: 0.85rem;">/event/${e.slug} <span style="color: var(--text-muted);">(By ${e.creator_username})</span>${e.ranking_metric === 'articles_created' ? ` <span style="color: var(--accent-green);">· Ranked by Articles Created (ns ${e.article_namespaces || '0'})</span>` : ''}</p>
+                            <p style="margin: 0 0 15px 0; color: var(--primary); font-size: 0.85rem;">/event/${e.slug} <span style="color: var(--text-muted);">(By ${e.creator_username})</span>${e.ranking_metric === 'articles_created' ? ` <span style="color: var(--accent-green);">· Ranked by Articles Created (ns ${e.article_namespaces || '0'})</span>` : e.ranking_metric === 'words_created' ? ` <span style="color: var(--accent-green);">· Ranked by Words Created (ns ${e.article_namespaces || '0'})</span>` : ''}</p>
                             <div style="display: flex; gap: 10px; flex-wrap: wrap;">
                                 <a href="/event/${e.slug}" class="btn" style="text-decoration: none; padding: 4px 12px; font-size: 0.8rem; background: rgba(255,255,255,0.1);">View Leaderboard</a>
                     `;

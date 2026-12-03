@@ -29,8 +29,15 @@ class Event(Base):
     ranking_metric = Column(String, default="total_edits")
     # Comma-separated MediaWiki namespace IDs counted for article creation,
     # e.g. "0" = main / article namespace, "0, 118" = main + Draft.
-    # Only used when ranking_metric == "articles_created".
+    # Only used when ranking_metric is "articles_created" or "words_created",
+    # or the words column is shown.
     article_namespaces = Column(String, default="0")
+    # Comma-separated leaderboard columns shown on the public event page,
+    # e.g. "total_edits,file_uploads,bytes_added,articles_created". NULL
+    # means the default for the event's ranking metric (see
+    # poller.parse_display_columns): the base three, plus the ranking
+    # metric when it is articles_created or words_created.
+    display_columns = Column(String, nullable=True)
     creator_id = Column(Integer, ForeignKey("users.id"))
     created_at = Column(DateTime, default=datetime.datetime.utcnow)
     
@@ -55,5 +62,10 @@ class EventEditor(Base):
     # event's target wikis into this single per-user row, so one user
     # contributing on several projects is counted once, with a combined total.
     articles_created = Column(Integer, default=0)
+    # Words in the articles the user created (their creation revisions),
+    # counted with Feather's word-count logic (worker/wordcount.py).
+    # Only populated when the event ranks by words_created or shows the
+    # words column; otherwise 0. Summed across wikis like the other stats.
+    words_created = Column(Integer, default=0)
     
     event = relationship("Event", back_populates="editors")

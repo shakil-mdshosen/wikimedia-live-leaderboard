@@ -55,17 +55,23 @@ class FakeResponse:
 
 # Per-wiki canned API data: (edits, articles, uploads, bytes)
 # edits = sizediffs of the plain usercontribs call; articles = new pages.
+# REV_CONTENT maps creation revids to wikitext for the word-count fetch.
 WIKI_DATA = {
     "bn.wikipedia.org": {
         "edits": [{"sizediff": 100}, {"sizediff": -50}, {"sizediff": 200}],
-        "articles": [{"title": "A"}, {"title": "B"}],
+        "articles": [{"title": "A", "revid": 101}, {"title": "B", "revid": 102}],
         "uploads": [{"title": "File:X.jpg"}],
     },
     "commons.wikimedia.org": {
         "edits": [{"sizediff": 10}, {"sizediff": 20}],
-        "articles": [{"title": "C"}],
+        "articles": [{"title": "C", "revid": 103}],
         "uploads": [],
     },
+}
+REV_CONTENT = {
+    101: "Dhaka is the capital of Bangladesh",  # 6 words
+    102: "ঢাকা বাংলাদেশের রাজধানী",  # 3 words
+    103: "{{Infobox|name=Dhaka}} hello world",  # 2 words
 }
 
 
@@ -74,6 +80,12 @@ def fake_get(url, params=None, headers=None, **kwargs):
     fake_get.calls.append((url, dict(params or {})))
     wiki = url.split("https://", 1)[1].split("/w/api.php")[0]
     data = WIKI_DATA[wiki]
+    if params.get("prop") == "revisions":
+        pages = []
+        for rid in str(params.get("revids", "")).split("|"):
+            content = REV_CONTENT.get(int(rid), "")
+            pages.append({"revisions": [{"slots": {"main": {"content": content}}}]})
+        return FakeResponse({"query": {"pages": pages}})
     if params.get("ucshow") == "new":
         return FakeResponse({"query": {"usercontribs": data["articles"]}})
     if params.get("list") == "logevents":
@@ -108,11 +120,12 @@ class TestFetchUserStats(unittest.TestCase):
     def test_articles_created_summed_across_wikis(self):
         """Same user on bnwiki + Commons: both projects summed into one row."""
         with patch("worker.poller.requests.get", side_effect=fake_get):
-            edits, uploads, bytes_added, articles = fetch_user_stats(
+            edits, uploads, bytes_added, articles, words = fetch_user_stats(
                 "SomeUser", _event()
             )
         # edits: 3 + 2, uploads: 1 + 0, bytes: only positive diffs (100+200+10+20)
-        self.assertEqual((edits, uploads, bytes_added, articles), (5, 1, 330, 3))
+        # words: 0 — articles ranking does not show the words column.
+        self.assertEqual((edits, uploads, bytes_added, articles, words), (5, 1, 330, 3, 0))
 
         article_calls = [p for _, p in fake_get.calls if p.get("ucshow") == "new"]
         self.assertEqual(len(article_calls), 2)  # one per target wiki
@@ -129,10 +142,10 @@ class TestFetchUserStats(unittest.TestCase):
     def test_total_edits_mode_makes_no_article_call(self):
         """Default (opt-in off) keeps the old polling cost and articles = 0."""
         with patch("worker.poller.requests.get", side_effect=fake_get):
-            edits, uploads, bytes_added, articles = fetch_user_stats(
+            edits, uploads, bytes_added, articles, words = fetch_user_stats(
                 "SomeUser", _event(ranking_metric="total_edits")
             )
-        self.assertEqual((edits, uploads, bytes_added, articles), (5, 1, 330, 0))
+        self.assertEqual((edits, uploads, bytes_added, articles, words), (5, 1, 330, 0, 0))
         self.assertEqual(
             [p for _, p in fake_get.calls if p.get("ucshow") == "new"], []
         )
@@ -140,17 +153,20 @@ class TestFetchUserStats(unittest.TestCase):
 
 class TestRankingValidation(unittest.TestCase):
     def test_defaults(self):
-        metric, namespaces = normalize_ranking_fields(
+        metric, namespaces, columns = normalize_ranking_fields(
             EventCreate(
                 slug="x", name="X",
                 start_time=datetime(2026, 12, 1), end_time=datetime(2026, 12, 2),
                 target_wikis="bn.wikipedia.org",
             )
         )
-        self.assertEqual((metric, namespaces), ("total_edits", "0"))
+        self.assertEqual(
+            (metric, namespaces, columns),
+            ("total_edits", "0", ["total_edits", "file_uploads", "bytes_added"]),
+        )
 
     def test_articles_created_accepted(self):
-        metric, namespaces = normalize_ranking_fields(
+        metric, namespaces, columns = normalize_ranking_fields(
             EventCreate(
                 slug="x", name="X",
                 start_time=datetime(2026, 12, 1), end_time=datetime(2026, 12, 2),
@@ -158,7 +174,11 @@ class TestRankingValidation(unittest.TestCase):
                 ranking_metric="articles_created", article_namespaces="0, 118",
             )
         )
-        self.assertEqual((metric, namespaces), ("articles_created", "0, 118"))
+        self.assertEqual(
+            (metric, namespaces, columns),
+            ("articles_created", "0, 118",
+             ["total_edits", "file_uploads", "bytes_added", "articles_created"]),
+        )
 
     def test_bad_metric_rejected(self):
         with self.assertRaises(Exception) as ctx:
@@ -269,6 +289,9 @@ class TestLiveStatsOrdering(unittest.TestCase):
         db.close()
         self.assertEqual(out["ranking_metric"], "total_edits")
         self.assertEqual(out["article_namespaces"], "0")
+        self.assertEqual(
+            out["display_columns"], "total_edits, file_uploads, bytes_added"
+        )
 
 
 class TestMigrateV3(unittest.TestCase):
