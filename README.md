@@ -15,7 +15,7 @@ This tool is built to run on **Wikimedia Cloud Services (Toolforge)**. It allows
 * **Optional Words-Created Ranking**: The organizer can also rank by **Words Created** — the words in the articles each editor created. Word counting follows Feather's logic (RIFAT712/feather-lite, `backend/internal/wikitext/wikitext.go`, ported to Python in `worker/wordcount.py`): the creation revision of each new article is fetched and its wikitext is cleaned (comments, references, templates, tables and other non-prose markup stripped) before counting whitespace-delimited words. The words of an article as the editor created it are counted, so later edits by others do not change the score.
 * **Leaderboard Columns (show / hide)**: When creating or editing an event, the organizer ticks which metric columns appear on the public board — Total Edits, File Uploads, Bytes Added, Articles Created, Words Created. The column the board ranks by is ticked automatically. Untick a column to hide it from the public leaderboard (stat cards follow the same setting). Old events keep their previous look: the base three columns, plus the ranking column for articles-/words-created events.
 * **Graceful Conclusion**: When an event's end time is reached, the UI automatically transitions to an "Event has ended" state, and the background poller stops querying the API for that event, safely preserving the final tallies in the database.
-* **Modern UI**: A responsive, glassmorphism-inspired design with real-time UI updates.
+* **Modern UI**: A responsive dark design shared by every page. The public leaderboard has a live countdown, a top-3 podium, rank-movement arrows between updates, an editor search, and a full-screen **Present** mode for projecting the board at an event.
 
 ---
 
@@ -41,9 +41,8 @@ wikimedia-live-leaderboard/
 │   ├── dashboard.html # User hub for managing their own events
 │   ├── event.html     # The public, read-only live leaderboard
 │   ├── edit.html      # Admin-only page for editing event settings/editors
-│   ├── style.css      # Stylesheet for the public pages (home, event)
-│   ├── admin.css      # Stylesheet for the admin pages (dashboard, edit)
-│   └── admin.js       # Shared helpers for the admin pages (icons, toasts, tags)
+│   ├── app.css        # Shared stylesheet for all pages
+│   └── app.js         # Shared helpers for all pages (icons, toasts, time, tags)
 ├── worker/
 │   └── poller.py      # Continuous script that queries Wikimedia APIs
 ├── .env.template      # Template for environment variables
