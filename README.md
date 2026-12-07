@@ -41,7 +41,9 @@ wikimedia-live-leaderboard/
 │   ├── dashboard.html # User hub for managing their own events
 │   ├── event.html     # The public, read-only live leaderboard
 │   ├── edit.html      # Admin-only page for editing event settings/editors
-│   └── style.css      # Global stylesheet
+│   ├── style.css      # Stylesheet for the public pages (home, event)
+│   ├── admin.css      # Stylesheet for the admin pages (dashboard, edit)
+│   └── admin.js       # Shared helpers for the admin pages (icons, toasts, tags)
 ├── worker/
 │   └── poller.py      # Continuous script that queries Wikimedia APIs
 ├── .env.template      # Template for environment variables
