@@ -4,169 +4,284 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - Wikimedia Live Leaderboard</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/style.css">
-    <style>
-        .form-group { margin-bottom: 1.2rem; }
-        .form-group label { display: block; margin-bottom: 0.5rem; font-weight: 600; color: var(--text-muted); font-size: 0.9rem; }
-        .form-group input { width: 100%; }
-        
-        .dashboard-grid {
-            display: grid;
-            grid-template-columns: 1fr;
-            gap: 2rem;
-        }
-        @media (min-width: 768px) {
-            .dashboard-grid {
-                grid-template-columns: 1fr 1fr;
-            }
-        }
-    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/admin.css?v=2">
+    <script src="/admin.js?v=2"></script>
 </head>
-<body>
-    <div class="background-orbs">
-        <div class="orb orb-1"></div>
-        <div class="orb orb-2"></div>
-        <div class="orb orb-3"></div>
-    </div>
+<body class="admin">
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="/" class="brand">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/3/32/Dhaka_Wikimedia_Community_logo-vertical-en.svg" alt="">
+                <span>Live Leaderboard<small>Wikimedia events</small></span>
+            </a>
+            <nav class="nav-links">
+                <a href="/" class="nav-link"><i data-icon="home"></i><span class="label-text">Home</span></a>
+                <a href="/dashboard" class="nav-link active"><i data-icon="grid"></i><span class="label-text">Dashboard</span></a>
+            </nav>
+            <div class="topbar-spacer"></div>
+            <div id="userChip" class="user-chip hidden"></div>
+            <button class="icon-btn" onclick="logout()" title="Log out" aria-label="Log out"><i data-icon="logout"></i></button>
+        </div>
+    </header>
 
-    <div class="container" style="position: relative; z-index: 10;">
-        <header class="glass-panel main-header" style="flex-wrap: wrap; gap: 20px;">
-            <div class="logo-area">
-                <img src="https://upload.wikimedia.org/wikipedia/commons/3/32/Dhaka_Wikimedia_Community_logo-vertical-en.svg" alt="Logo" class="logo" style="width: 40px; height: 40px;">
+    <main class="page">
+        <div class="page-head">
+            <div>
+                <h1 id="greeting">Dashboard</h1>
+                <p id="dashboard-subtitle">Loading…</p>
+            </div>
+            <div class="page-actions">
+                <button class="btn" id="openCreate"><i data-icon="plus"></i>New event</button>
+            </div>
+        </div>
+
+        <section class="kpis">
+            <div class="card kpi">
+                <div class="kpi-icon"><i data-icon="calendar"></i></div>
+                <div><div class="kpi-label">Total events</div><div class="kpi-value" id="kpiTotal">–</div></div>
+            </div>
+            <div class="card kpi">
+                <div class="kpi-icon green"><i data-icon="activity"></i></div>
+                <div><div class="kpi-label">Live now</div><div class="kpi-value" id="kpiLive">–</div></div>
+            </div>
+            <div class="card kpi">
+                <div class="kpi-icon amber"><i data-icon="hourglass"></i></div>
+                <div><div class="kpi-label">Upcoming</div><div class="kpi-value" id="kpiUpcoming">–</div></div>
+            </div>
+            <div class="card kpi">
+                <div class="kpi-icon slate"><i data-icon="user"></i></div>
+                <div><div class="kpi-label">Managed by you</div><div class="kpi-value" id="kpiMine">–</div></div>
+            </div>
+        </section>
+
+        <section class="card">
+            <div class="card-head">
                 <div>
-                    <h1 class="title"><a href="/" style="color: inherit; text-decoration: none;">Wikimedia Live Leaderboard</a></h1>
-                    <p class="subtitle" id="dashboard-subtitle">Loading...</p>
+                    <h2>Events</h2>
+                    <p>Leaderboards you can view and manage</p>
                 </div>
             </div>
-            <div class="admin-panel">
-                <a href="/" class="btn" style="text-decoration: none; background: rgba(255,255,255,0.1);">Home</a>
-                <button onclick="logout()" class="btn" style="background: #ef4444;">Logout</button>
+            <div class="toolbar">
+                <label class="search">
+                    <span class="sr-only">Search events</span>
+                    <i data-icon="search" class="i-sm"></i>
+                    <input type="search" class="input" id="searchInput" placeholder="Search by name, slug or organizer…">
+                </label>
+                <div class="tabs" role="tablist" id="filterTabs">
+                    <button class="tab active" data-filter="all">All <span class="count" data-count="all"></span></button>
+                    <button class="tab" data-filter="live">Live <span class="count" data-count="live"></span></button>
+                    <button class="tab" data-filter="upcoming">Upcoming <span class="count" data-count="upcoming"></span></button>
+                    <button class="tab" data-filter="ended">Ended <span class="count" data-count="ended"></span></button>
+                    <button class="tab" data-filter="mine">Mine <span class="count" data-count="mine"></span></button>
+                </div>
             </div>
-        </header>
+            <div id="myEventsList" class="event-list">
+                <div class="skeleton"><div style="width:40%"></div><div style="width:65%"></div></div>
+                <div class="skeleton"><div style="width:30%"></div><div style="width:55%"></div></div>
+                <div class="skeleton"><div style="width:45%"></div><div style="width:60%"></div></div>
+            </div>
+        </section>
 
-        <main class="dashboard-grid">
-            <div class="glass-panel" style="padding: 2rem;">
-                <h2 style="margin-bottom: 1.5rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;">All Events</h2>
-                <div id="myEventsList" style="display: grid; gap: 1rem;">
-                    <!-- User events -->
+        <footer class="foot">
+            Created by <a href="https://meta.wikimedia.org/wiki/User:MdsShakil" target="_blank" rel="noopener">Shakil Hosen</a> ·
+            Source on <a href="https://github.com/shakil-mdshosen/wikimedia-live-leaderboard" target="_blank" rel="noopener">GitHub</a>
+        </footer>
+    </main>
+
+    <!-- Create event drawer -->
+    <aside class="drawer" id="createDrawer" aria-hidden="true" aria-labelledby="drawerTitle" role="dialog">
+        <div class="drawer-head">
+            <div>
+                <h2 id="drawerTitle">Create new event</h2>
+                <p>Set up a live leaderboard for your edit-a-thon</p>
+            </div>
+            <button class="icon-btn" data-close aria-label="Close"><i data-icon="x"></i></button>
+        </div>
+        <form id="createEventForm" class="drawer-body" novalidate>
+            <div class="form-section">
+                <div class="form-section-title">Basics</div>
+                <div class="field">
+                    <label for="evName">Event name</label>
+                    <input type="text" class="input" id="evName" required placeholder="e.g. Dhaka Edit-a-thon 2026">
+                </div>
+                <div class="field">
+                    <label for="evSlug">URL slug</label>
+                    <div class="input-prefix">
+                        <span>/event/</span>
+                        <input type="text" class="input" id="evSlug" required placeholder="dhaka-2026" pattern="[a-zA-Z0-9\-]+">
+                    </div>
+                    <p class="hint">Letters, numbers and hyphens. Filled in from the name until you edit it.</p>
+                </div>
+                <div class="field">
+                    <label class="label">Target wikis</label>
+                    <div class="tag-input" id="evWikisTags"><input type="text" aria-label="Add a wiki"></div>
+                    <input type="hidden" id="evWikis" value="commons.wikimedia.org, bn.wikipedia.org">
+                    <p class="hint">Press Enter or comma after each domain.</p>
                 </div>
             </div>
-            
-            <div class="glass-panel" style="padding: 2rem;">
-                <h2 style="margin-bottom: 1.5rem; border-bottom: 1px solid rgba(255,255,255,0.1); padding-bottom: 10px;">Create New Event</h2>
-                <form id="createEventForm">
-                    <div class="form-group">
-                        <label>Event Name</label>
-                        <input type="text" id="evName" required placeholder="e.g., Dhaka Edit-a-thon 2026">
+
+            <div class="form-section">
+                <div class="form-section-title">Ranking</div>
+                <div class="field">
+                    <span class="label">Rank leaderboard by</span>
+                    <div class="segmented" id="evRanking">
+                        <input type="radio" name="ranking" id="rk1" value="total_edits" checked><label for="rk1"><strong>Total edits</strong><small>Default</small></label>
+                        <input type="radio" name="ranking" id="rk2" value="articles_created"><label for="rk2"><strong>Articles</strong><small>New pages created</small></label>
+                        <input type="radio" name="ranking" id="rk3" value="words_created"><label for="rk3"><strong>Words</strong><small>In created articles</small></label>
                     </div>
-                    <div class="form-group">
-                        <label>URL Slug (e.g. /event/dhaka-2026)</label>
-                        <input type="text" id="evSlug" required placeholder="dhaka-2026" pattern="[a-zA-Z0-9\-]+">
+                    <p class="hint">Words are counted the way Feather counts them.</p>
+                </div>
+                <div class="field" id="evNamespacesGroup" style="display:none">
+                    <label for="evNamespaces">Article namespaces</label>
+                    <input type="text" class="input mono" id="evNamespaces" value="0" placeholder="0">
+                    <p class="hint">Comma-separated IDs. 0 = main namespace; “0, 118” also counts Drafts.</p>
+                </div>
+                <div class="field">
+                    <span class="label">Public leaderboard columns</span>
+                    <div class="chips" id="evColumns">
+                        <label class="chip"><input type="checkbox" value="total_edits" checked><span>Total edits</span></label>
+                        <label class="chip"><input type="checkbox" value="file_uploads" checked><span>File uploads</span></label>
+                        <label class="chip"><input type="checkbox" value="bytes_added" checked><span>Bytes added</span></label>
+                        <label class="chip"><input type="checkbox" value="articles_created"><span>Articles created</span></label>
+                        <label class="chip"><input type="checkbox" value="words_created"><span>Words created</span></label>
                     </div>
-                    <div class="form-group">
-                        <label>Target Wikis (comma separated)</label>
-                        <input type="text" id="evWikis" required value="commons.wikimedia.org, bn.wikipedia.org">
-                    </div>
-                    <div class="form-group">
-                        <label>Rank Leaderboard By (optional)</label>
-                        <select id="evRanking" style="width: 100%;">
-                            <option value="total_edits" selected>Total Edits (default)</option>
-                            <option value="articles_created">Articles Created</option>
-                            <option value="words_created">Words Created</option>
-                        </select>
-                        <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0.4rem 0 0;">“Articles Created” ranks by new articles created in the event period; “Words Created” ranks by the words in those articles (counted the way Feather counts them).</p>
-                    </div>
-                    <div class="form-group" id="evNamespacesGroup" style="display: none;">
-                        <label>Article Namespaces (comma-separated IDs)</label>
-                        <input type="text" id="evNamespaces" value="0" placeholder="0">
-                        <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0.4rem 0 0;">0 = main / article namespace. Only new pages created in these namespaces are counted, e.g. “0, 118” also counts Drafts.</p>
-                    </div>
-                    <div class="form-group">
-                        <label>Leaderboard Columns (shown on the public board)</label>
-                        <div id="evColumns" style="display: grid; gap: 0.35rem;">
-                            <label style="display: flex; gap: 0.4rem; align-items: center; font-weight: 400; margin: 0;"><input type="checkbox" value="total_edits" checked style="width: auto;"> Total Edits</label>
-                            <label style="display: flex; gap: 0.4rem; align-items: center; font-weight: 400; margin: 0;"><input type="checkbox" value="file_uploads" checked style="width: auto;"> File Uploads</label>
-                            <label style="display: flex; gap: 0.4rem; align-items: center; font-weight: 400; margin: 0;"><input type="checkbox" value="bytes_added" checked style="width: auto;"> Bytes Added</label>
-                            <label style="display: flex; gap: 0.4rem; align-items: center; font-weight: 400; margin: 0;"><input type="checkbox" value="articles_created" style="width: auto;"> Articles Created</label>
-                            <label style="display: flex; gap: 0.4rem; align-items: center; font-weight: 400; margin: 0;"><input type="checkbox" value="words_created" style="width: auto;"> Words Created</label>
-                        </div>
-                        <p style="color: var(--text-muted); font-size: 0.85rem; margin: 0.4rem 0 0;">Untick a column to hide it from the public leaderboard. The column the board ranks by is ticked automatically.</p>
-                    </div>
-                    <div class="form-group">
-                        <label>Start Time (Your Local Time)</label>
-                        <input type="datetime-local" id="evStart" required>
-                    </div>
-                    <div class="form-group">
-                        <label>End Time (Your Local Time)</label>
-                        <input type="datetime-local" id="evEnd" required>
-                    </div>
-                    <button type="submit" class="btn" style="width: 100%; margin-top: 10px;">Create Event</button>
-                    <div id="formMessage" style="margin-top: 10px; color: #ef4444; font-size: 0.9rem;"></div>
-                </form>
+                    <p class="hint">The column the board ranks by is ticked automatically.</p>
+                </div>
             </div>
-        </main>
-        
-        <footer style="text-align: center; color: var(--text-muted); font-size: 0.9rem; padding: 1rem 0; margin-bottom: 2rem;">
-            Created by <a href="https://meta.wikimedia.org/wiki/User:MdsShakil" target="_blank" style="color: var(--primary); text-decoration: none;">Shakil Hosen</a>. 
-            Source code available on <a href="https://github.com/shakil-mdshosen/wikimedia-live-leaderboard" target="_blank" style="color: var(--primary); text-decoration: none;">GitHub</a>.
-        </footer>
-    </div>
+
+            <div class="form-section">
+                <div class="form-section-title">Schedule</div>
+                <div class="grid-2">
+                    <div class="field">
+                        <label for="evStart">Starts</label>
+                        <input type="datetime-local" class="input" id="evStart" required>
+                    </div>
+                    <div class="field">
+                        <label for="evEnd">Ends</label>
+                        <input type="datetime-local" class="input" id="evEnd" required>
+                    </div>
+                </div>
+                <p class="hint">Your local time.</p>
+            </div>
+
+            <div class="form-section">
+                <div id="formMessage" class="alert" role="alert"></div>
+            </div>
+        </form>
+        <div class="drawer-foot">
+            <button type="button" class="btn btn-ghost" data-close>Cancel</button>
+            <button type="submit" form="createEventForm" class="btn" id="createBtn"><i data-icon="plus"></i>Create event</button>
+        </div>
+    </aside>
+    <div class="drawer-backdrop" data-close></div>
 
     <script>
+        hydrateIcons();
+
         let currentUser = null;
+        let allEvents = [];
+        let activeFilter = 'all';
+
+        const drawer = document.getElementById('createDrawer');
+        const backdrop = document.querySelector('.drawer-backdrop');
+        const openDrawer = () => {
+            drawer.classList.add('open'); backdrop.classList.add('open');
+            drawer.setAttribute('aria-hidden', 'false');
+            setTimeout(() => document.getElementById('evName').focus(), 150);
+        };
+        const closeDrawer = () => {
+            drawer.classList.remove('open'); backdrop.classList.remove('open');
+            drawer.setAttribute('aria-hidden', 'true');
+        };
+        document.getElementById('openCreate').addEventListener('click', openDrawer);
+        document.querySelectorAll('[data-close]').forEach(el => el.addEventListener('click', closeDrawer));
+        document.addEventListener('keydown', e => { if (e.key === 'Escape') closeDrawer(); });
+
+        const getRanking = () => document.querySelector('#evRanking input:checked').value;
 
         document.addEventListener('DOMContentLoaded', async () => {
             try {
                 const meRes = await fetch('/api/me');
                 if (!meRes.ok) throw new Error();
                 currentUser = await meRes.json();
-                document.getElementById('dashboard-subtitle').textContent = `Dashboard | ${currentUser.role === 'superadmin' ? 'Superadmin' : 'Event Organizer'}`;
             } catch (e) {
                 window.location.href = '/';
                 return;
             }
+            renderUserChip(currentUser);
+            const hour = new Date().getHours();
+            const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
+            document.getElementById('greeting').textContent = `Good ${part}, ${currentUser.username}`;
+            document.getElementById('dashboard-subtitle').textContent =
+                currentUser.role === 'superadmin'
+                    ? 'Superadmin — you can manage every event.'
+                    : 'Event organizer — manage your events and editors.';
 
             loadMyEvents();
 
-            const rankingSelect = document.getElementById('evRanking');
+            // Wikis tag input
+            const wikisHidden = document.getElementById('evWikis');
+            const wikiTags = new TagInput(document.getElementById('evWikisTags'), wikisHidden);
+            const defaultWikis = wikisHidden.value;
+            wikiTags.set(defaultWikis);
+
+            // Slug follows the name until the user edits it.
+            const nameEl = document.getElementById('evName');
+            const slugEl = document.getElementById('evSlug');
+            let slugTouched = false;
+            const slugify = s => s.toLowerCase().normalize('NFKD').replace(/[^\w\s-]/g, '').trim().replace(/[\s_]+/g, '-').replace(/-+/g, '-').slice(0, 60);
+            nameEl.addEventListener('input', () => { if (!slugTouched) slugEl.value = slugify(nameEl.value); });
+            slugEl.addEventListener('input', () => { slugTouched = slugEl.value.length > 0; });
+
             const toggleNamespaces = () => {
+                const m = getRanking();
                 document.getElementById('evNamespacesGroup').style.display =
-                    (rankingSelect.value === 'articles_created' || rankingSelect.value === 'words_created') ? '' : 'none';
+                    (m === 'articles_created' || m === 'words_created') ? '' : 'none';
             };
             // Ticking the column the board ranks by, so it is shown.
             const syncColumnsWithRanking = () => {
-                const metric = rankingSelect.value;
+                const metric = getRanking();
                 if (metric === 'articles_created' || metric === 'words_created') {
                     const box = document.querySelector(`#evColumns input[value="${metric}"]`);
                     if (box) box.checked = true;
                 }
             };
-            rankingSelect.addEventListener('change', () => { toggleNamespaces(); syncColumnsWithRanking(); });
+            document.querySelectorAll('#evRanking input').forEach(r =>
+                r.addEventListener('change', () => { toggleNamespaces(); syncColumnsWithRanking(); }));
             toggleNamespaces();
 
             document.getElementById('createEventForm').addEventListener('submit', async (e) => {
                 e.preventDefault();
                 const msg = document.getElementById('formMessage');
                 msg.textContent = '';
-                
+                wikiTags.flush();
+
                 const startLocal = document.getElementById('evStart').value;
                 const endLocal = document.getElementById('evEnd').value;
-                
+                const problems = [];
+                if (!nameEl.value.trim()) problems.push('an event name');
+                if (!/^[a-zA-Z0-9\-]+$/.test(slugEl.value)) problems.push('a valid URL slug');
+                if (!wikisHidden.value.trim()) problems.push('at least one target wiki');
+                if (!startLocal || !endLocal) problems.push('start and end times');
+                if (problems.length) { msg.textContent = 'Please add ' + problems.join(', ') + '.'; return; }
+                if (endLocal <= startLocal) { msg.textContent = 'The end time must be after the start time.'; return; }
+
                 const payload = {
-                    name: document.getElementById('evName').value,
-                    slug: document.getElementById('evSlug').value.toLowerCase(),
-                    target_wikis: document.getElementById('evWikis').value,
-                    ranking_metric: document.getElementById('evRanking').value,
+                    name: nameEl.value.trim(),
+                    slug: slugEl.value.toLowerCase(),
+                    target_wikis: wikisHidden.value,
+                    ranking_metric: getRanking(),
                     article_namespaces: document.getElementById('evNamespaces').value || '0',
                     display_columns: [...document.querySelectorAll('#evColumns input[type="checkbox"]:checked')].map(b => b.value).join(', '),
                     start_time: startLocal,
                     end_time: endLocal
                 };
 
-                const btn = e.target.querySelector('button[type="submit"]');
+                const btn = document.getElementById('createBtn');
                 btn.disabled = true;
-                btn.textContent = "Creating...";
+                btn.innerHTML = '<span class="spinner"></span>Creating…';
 
                 try {
                     const res = await fetch('/api/events', {
@@ -175,78 +290,130 @@
                         body: JSON.stringify(payload)
                     });
                     const data = await res.json();
-                    if (!res.ok) throw new Error(data.detail);
-                    
+                    if (!res.ok) throw new Error(typeof data.detail === 'string' ? data.detail : 'Could not create the event.');
+
                     document.getElementById('createEventForm').reset();
+                    wikiTags.set(defaultWikis);
+                    slugTouched = false;
                     toggleNamespaces();
+                    closeDrawer();
+                    showToast(`Created “${payload.name}”`);
                     loadMyEvents();
                 } catch(err) {
                     msg.textContent = err.message;
                 } finally {
                     btn.disabled = false;
-                    btn.textContent = "Create Event";
+                    btn.innerHTML = icon('plus') + 'Create event';
                 }
             });
+
+            document.getElementById('searchInput').addEventListener('input', renderEvents);
+            document.querySelectorAll('#filterTabs .tab').forEach(tab => tab.addEventListener('click', () => {
+                document.querySelectorAll('#filterTabs .tab').forEach(t => t.classList.toggle('active', t === tab));
+                activeFilter = tab.dataset.filter;
+                renderEvents();
+            }));
         });
+
+        const canEdit = e => currentUser.role === 'superadmin' || e.creator_username === currentUser.username;
 
         async function loadMyEvents() {
             try {
                 const res = await fetch(`/api/events?t=${Date.now()}`);
-                const allEvents = await res.json();
-                
-                const list = document.getElementById('myEventsList');
-                if (allEvents.length === 0) {
-                    list.innerHTML = '<p style="color: var(--text-muted); text-align: center; padding: 2rem;">No events available.</p>';
-                    return;
-                }
+                allEvents = (await res.json()).map(e => ({ ...e, _status: eventStatus(e) }));
 
-                let html = '';
-                allEvents.forEach(e => {
-                    const canEdit = currentUser.role === 'superadmin' || e.creator_username === currentUser.username;
-                    
-                    const endDateUtcTimestamp = new Date(e.end_time + 'Z').getTime() - (6 * 60 * 60 * 1000);
-                    const isActive = Date.now() <= endDateUtcTimestamp;
-                    const activeDot = isActive ? `<span class="dot" title="Active Event" style="display: inline-block; width: 8px; height: 8px; border-radius: 50%; background-color: #ef4444; box-shadow: 0 0 8px #ef4444; margin-left: 8px; vertical-align: middle;"></span>` : '';
-                    
-                    html += `
-                        <div style="background: rgba(0,0,0,0.2); padding: 1rem; border-radius: 8px; border: 1px solid var(--glass-border);">
-                            <h3 style="margin: 0 0 5px 0; display: flex; align-items: center;"><a href="/event/${e.slug}" style="color: var(--text-main); text-decoration: none;">${e.name}</a>${activeDot}</h3>
-                            <p style="margin: 0 0 15px 0; color: var(--primary); font-size: 0.85rem;">/event/${e.slug} <span style="color: var(--text-muted);">(By ${e.creator_username})</span>${e.ranking_metric === 'articles_created' ? ` <span style="color: var(--accent-green);">· Ranked by Articles Created (ns ${e.article_namespaces || '0'})</span>` : e.ranking_metric === 'words_created' ? ` <span style="color: var(--accent-green);">· Ranked by Words Created (ns ${e.article_namespaces || '0'})</span>` : ''}</p>
-                            <div style="display: flex; gap: 10px; flex-wrap: wrap;">
-                                <a href="/event/${e.slug}" class="btn" style="text-decoration: none; padding: 4px 12px; font-size: 0.8rem; background: rgba(255,255,255,0.1);">View Leaderboard</a>
-                    `;
-                    
-                    if (canEdit) {
-                        html += `
-                                <a href="/event/${e.slug}/edit" class="btn" style="text-decoration: none; padding: 4px 12px; font-size: 0.8rem; background: var(--accent-green);">Edit / Manage</a>
-                                <button onclick="deleteEvent('${e.slug}')" class="btn" style="background: #ef4444; padding: 4px 12px; font-size: 0.8rem;">Delete</button>
-                        `;
-                    }
-                    
-                    html += `
-                            </div>
-                        </div>
-                    `;
+                const counts = { all: allEvents.length, live: 0, upcoming: 0, ended: 0, mine: 0 };
+                allEvents.forEach(e => { counts[e._status]++; if (e.creator_username === currentUser.username) counts.mine++; });
+                document.getElementById('kpiTotal').textContent = counts.all;
+                document.getElementById('kpiLive').textContent = counts.live;
+                document.getElementById('kpiUpcoming').textContent = counts.upcoming;
+                document.getElementById('kpiMine').textContent = counts.mine;
+                Object.entries(counts).forEach(([k, v]) => {
+                    const el = document.querySelector(`[data-count="${k}"]`);
+                    if (el) el.textContent = v;
                 });
-                list.innerHTML = html;
+                renderEvents();
             } catch(e) {
                 console.error(e);
+                document.getElementById('myEventsList').innerHTML =
+                    `<div class="empty"><div class="empty-icon">${icon('alert')}</div><strong>Couldn't load events</strong><span>Check your connection and reload the page.</span></div>`;
             }
         }
 
-        async function deleteEvent(slug) {
-            if(!confirm("Are you sure you want to delete this event? This cannot be undone.")) return;
+        function renderEvents() {
+            const list = document.getElementById('myEventsList');
+            const q = document.getElementById('searchInput').value.trim().toLowerCase();
+            const order = { live: 0, upcoming: 1, ended: 2 };
+
+            const rows = allEvents
+                .filter(e => activeFilter === 'all' ? true
+                    : activeFilter === 'mine' ? e.creator_username === currentUser.username
+                    : e._status === activeFilter)
+                .filter(e => !q || [e.name, e.slug, e.creator_username, e.target_wikis].join(' ').toLowerCase().includes(q))
+                .sort((a, b) => order[a._status] - order[b._status]);
+
+            if (rows.length === 0) {
+                const filtered = q || activeFilter !== 'all';
+                list.innerHTML = `
+                    <div class="empty">
+                        <div class="empty-icon">${icon(filtered ? 'search' : 'inbox')}</div>
+                        <strong>${filtered ? 'No matching events' : 'No events yet'}</strong>
+                        <span>${filtered ? 'Try another search or filter.' : 'Create your first event to start tracking contributions.'}</span>
+                        ${filtered ? '' : `<button class="btn" style="margin-top:.5rem" onclick="document.getElementById('openCreate').click()">${icon('plus')}New event</button>`}
+                    </div>`;
+                return;
+            }
+
+            list.innerHTML = rows.map(e => {
+                const slug = esc(e.slug);
+                const wikis = String(e.target_wikis || '').split(',').map(s => s.trim()).filter(Boolean);
+                const ranked = e.ranking_metric && e.ranking_metric !== 'total_edits'
+                    ? `<span class="badge badge-brand" title="Namespaces: ${esc(e.article_namespaces || '0')}">${icon('trophy', 'i-sm')}${esc(RANKING_LABELS[e.ranking_metric] || e.ranking_metric)}</span>` : '';
+                const timing = e._status === 'live' ? `Ends ${relTime(bdToMs(e.end_time))}`
+                    : e._status === 'upcoming' ? `Starts ${relTime(bdToMs(e.start_time))}`
+                    : `Ended ${fmtDate(e.end_time, false)}`;
+                const progress = e._status === 'live'
+                    ? `<div class="progress" title="${Math.round(eventProgress(e) * 100)}% elapsed"><div style="width:${(eventProgress(e) * 100).toFixed(1)}%"></div></div>` : '';
+                const actions = canEdit(e) ? `
+                    <a href="/event/${slug}/edit" class="btn btn-ghost btn-sm">${icon('settings', 'i-sm')}Manage</a>
+                    <button class="icon-btn danger" title="Delete event" aria-label="Delete ${esc(e.name)}" onclick="deleteEvent('${slug}', this)">${icon('trash', 'i-sm')}</button>` : '';
+                return `
+                    <article class="event-row">
+                        <div>
+                            <div class="event-title">
+                                <a href="/event/${slug}">${esc(e.name)}</a>
+                                ${statusBadge(e._status)} ${ranked}
+                            </div>
+                            <div class="event-meta">
+                                <span>${icon('link', 'i-sm')}<span class="mono">/event/${slug}</span></span>
+                                <span>${icon('calendar', 'i-sm')}${fmtDate(e.start_time)} – ${fmtDate(e.end_time)}</span>
+                                <span>${icon('clock', 'i-sm')}${timing}</span>
+                                <span title="${esc(wikis.join(', '))}">${icon('globe', 'i-sm')}${wikis.length} wiki${wikis.length === 1 ? '' : 's'}</span>
+                                <span>${icon('user', 'i-sm')}${esc(e.creator_username)}</span>
+                            </div>
+                            ${progress}
+                        </div>
+                        <div class="event-actions">
+                            <a href="/event/${slug}" class="btn btn-ghost btn-sm">${icon('eye', 'i-sm')}View</a>
+                            ${actions}
+                        </div>
+                    </article>`;
+            }).join('');
+        }
+
+        async function deleteEvent(slug, btn) {
+            const ev = allEvents.find(e => e.slug === slug);
+            if (!confirm(`Delete “${ev ? ev.name : slug}”? Its leaderboard and editor list will be removed. This cannot be undone.`)) return;
+            if (btn) btn.disabled = true;
             try {
-                await fetch('/api/events/' + slug, { method: 'DELETE' });
+                const res = await fetch('/api/events/' + encodeURIComponent(slug), { method: 'DELETE' });
+                if (!res.ok) throw new Error();
+                showToast('Event deleted');
                 loadMyEvents();
             } catch(e) {
-                alert("Failed to delete");
+                showToast('Failed to delete the event', true);
+                if (btn) btn.disabled = false;
             }
-        }
-
-        async function logout() {
-            await fetch('/oauth/logout', {method: 'POST'});
-            window.location.href = '/';
         }
     </script>
 </body>
