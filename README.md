@@ -16,6 +16,7 @@ This tool is built to run on **Wikimedia Cloud Services (Toolforge)**. It allows
 * **Leaderboard Columns (show / hide)**: When creating or editing an event, the organizer ticks which metric columns appear on the public board — Total Edits, File Uploads, Bytes Added, Articles Created, Words Created. The column the board ranks by is ticked automatically. Untick a column to hide it from the public leaderboard (stat cards follow the same setting). Old events keep their previous look: the base three columns, plus the ranking column for articles-/words-created events.
 * **Graceful Conclusion**: When an event's end time is reached, the UI automatically transitions to an "Event has ended" state, and the background poller stops querying the API for that event, safely preserving the final tallies in the database.
 * **Modern UI**: A responsive dark design shared by every page. The public leaderboard has a live countdown, a top-3 podium, rank-movement arrows between updates, an editor search, and a full-screen **Present** mode for projecting the board at an event.
+* **Light & Dark Themes**: Every page follows the device's light or dark setting by default. Visitors can pick System, Light or Dark from the theme menu in the top bar; the choice is remembered in the browser.
 
 ---
 
