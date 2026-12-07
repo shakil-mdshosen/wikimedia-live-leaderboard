@@ -1,4 +1,46 @@
 /* Shared helpers for all pages (home, event, dashboard, edit). */
+
+// ---- Theme: "system" (default, follows the device), "light" or "dark" ----
+// Runs immediately (this script is loaded in <head>) so the right theme is
+// applied before the page paints, with no flash of the other theme.
+(function () {
+    const KEY = 'theme-preference';
+    const media = window.matchMedia ? window.matchMedia('(prefers-color-scheme: light)') : null;
+    const getPref = () => {
+        try { const v = localStorage.getItem(KEY); return v === 'light' || v === 'dark' ? v : 'system'; }
+        catch (e) { return 'system'; }
+    };
+    const resolve = (pref) => pref === 'system' ? (media && media.matches ? 'light' : 'dark') : pref;
+    const apply = () => {
+        const pref = getPref();
+        document.documentElement.dataset.theme = resolve(pref);
+        document.documentElement.dataset.themePref = pref;
+        document.dispatchEvent(new CustomEvent('themechange', { detail: { pref, theme: resolve(pref) } }));
+    };
+    window.getThemePreference = getPref;
+    window.setThemePreference = (pref) => {
+        try {
+            if (pref === 'system') localStorage.removeItem(KEY);
+            else localStorage.setItem(KEY, pref);
+        } catch (e) {}
+        apply();
+    };
+    // Follow the device when it switches (e.g. automatic dark mode at night).
+    if (media) {
+        const onChange = () => {
+            if (getPref() === 'system' && document.documentElement.dataset.theme !== resolve('system')) apply();
+        };
+        media.addEventListener ? media.addEventListener('change', onChange) : media.addListener(onChange);
+        // Some browsers don't report the change to a background tab; check
+        // again when the tab comes back into view.
+        window.addEventListener('focus', onChange);
+        document.addEventListener('visibilitychange', () => { if (!document.hidden) onChange(); });
+    }
+    // Keep other open tabs in sync.
+    window.addEventListener('storage', (e) => { if (e.key === KEY) apply(); });
+    apply();
+})();
+
 (function () {
     // ---- Icons (Lucide-style, inline SVG paths) ----
     const ICONS = {
@@ -30,6 +72,9 @@
         chevronLeft: '<path d="m15 18-6-6 6-6"/>',
         inbox: '<path d="M22 12h-6l-2 3h-4l-2-3H2"/><path d="M5.45 5.11 2 12v6a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-6l-3.45-6.89A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z"/>',
         userPlus: '<path d="M16 21v-2a4 4 0 0 0-4-4H6a4 4 0 0 0-4 4v2"/><circle cx="9" cy="7" r="4"/><path d="M19 8v6M22 11h-6"/>',
+        sun: '<circle cx="12" cy="12" r="4"/><path d="M12 2v2M12 20v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2 12h2M20 12h2M6.34 17.66l-1.41 1.41M19.07 4.93l-1.41 1.41"/>',
+        moon: '<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"/>',
+        monitor: '<rect x="2" y="3" width="20" height="14" rx="2"/><path d="M8 21h8M12 17v4"/>',
         arrowRight: '<path d="M5 12h14M13 6l6 6-6 6"/>',
         login: '<path d="M15 3h4a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2h-4"/><path d="m10 17 5-5-5-5"/><path d="M15 12H3"/>',
         upload: '<path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4"/><path d="m17 8-5-5-5 5"/><path d="M12 3v12"/>',
@@ -143,6 +188,75 @@
             <span class="avatar" title="${esc(user.username)}">${esc(initials(user.username))}</span>`;
         el.classList.remove('hidden');
     };
+
+    // ---- Theme switcher (added to every page's top bar) ----
+    const THEME_OPTIONS = [
+        ['system', 'monitor', 'System', 'Match this device'],
+        ['light', 'sun', 'Light', ''],
+        ['dark', 'moon', 'Dark', ''],
+    ];
+    function mountThemeSwitcher() {
+        const spacer = document.querySelector('.topbar-spacer');
+        if (!spacer || document.getElementById('themeMenu')) return;
+        const wrap = document.createElement('div');
+        wrap.className = 'theme-switch';
+        wrap.id = 'themeMenu';
+        wrap.innerHTML = `
+            <button type="button" class="icon-btn" id="themeBtn" aria-haspopup="menu" aria-expanded="false"></button>
+            <div class="theme-pop" role="menu" aria-label="Theme" hidden>
+                <div class="theme-pop-title">Appearance</div>
+                ${THEME_OPTIONS.map(([v, ic, label, sub]) => `
+                    <button type="button" role="menuitemradio" class="theme-opt" data-theme-opt="${v}">
+                        ${icon(ic, 'i-sm')}<span>${label}${sub ? `<small>${sub}</small>` : ''}</span>
+                        <span class="tick">${icon('check', 'i-sm')}</span>
+                    </button>`).join('')}
+            </div>`;
+        spacer.after(wrap);
+
+        const btn = wrap.querySelector('#themeBtn');
+        const pop = wrap.querySelector('.theme-pop');
+        const sync = () => {
+            const pref = getThemePreference();
+            const theme = document.documentElement.dataset.theme;
+            const current = THEME_OPTIONS.find(o => o[0] === pref);
+            // The button shows the theme in use; the menu marks the choice.
+            btn.innerHTML = icon(theme === 'light' ? 'sun' : 'moon');
+            const label = `Theme: ${current[2]}${pref === 'system' ? ` (${theme})` : ''}`;
+            btn.title = label;
+            btn.setAttribute('aria-label', label);
+            wrap.querySelectorAll('.theme-opt').forEach(o => {
+                const on = o.dataset.themeOpt === pref;
+                o.classList.toggle('active', on);
+                o.setAttribute('aria-checked', on);
+            });
+        };
+        const close = () => { pop.hidden = true; btn.setAttribute('aria-expanded', 'false'); };
+        btn.addEventListener('click', (e) => {
+            e.stopPropagation();
+            pop.hidden = !pop.hidden;
+            btn.setAttribute('aria-expanded', String(!pop.hidden));
+            if (!pop.hidden) pop.querySelector('.theme-opt.active')?.focus();
+        });
+        wrap.querySelectorAll('.theme-opt').forEach(o => o.addEventListener('click', () => {
+            setThemePreference(o.dataset.themeOpt);
+            close();
+            btn.focus();
+        }));
+        document.addEventListener('click', (e) => { if (!wrap.contains(e.target)) close(); });
+        wrap.addEventListener('keydown', (e) => {
+            if (e.key === 'Escape') { close(); btn.focus(); }
+            if (!pop.hidden && (e.key === 'ArrowDown' || e.key === 'ArrowUp')) {
+                e.preventDefault();
+                const opts = [...pop.querySelectorAll('.theme-opt')];
+                const i = opts.indexOf(document.activeElement);
+                opts[(i + (e.key === 'ArrowDown' ? 1 : opts.length - 1)) % opts.length].focus();
+            }
+        });
+        document.addEventListener('themechange', sync);
+        sync();
+    }
+    if (document.readyState === 'loading') document.addEventListener('DOMContentLoaded', mountThemeSwitcher);
+    else mountThemeSwitcher();
 
     window.logout = async () => {
         await fetch('/oauth/logout', { method: 'POST' });
