@@ -4,102 +4,116 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Event Leaderboard - Wikimedia Live Leaderboard</title>
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@300;400;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/style.css">
-    <style>
-        .form-group { margin-bottom: 1rem; text-align: left; }
-        .form-group label { display: block; margin-bottom: 0.5rem; font-weight: 600; color: var(--text-muted); font-size: 0.9rem; }
-        .form-group input { width: 100%; }
-        #editEventFormContainer {
-            background: rgba(0,0,0,0.3);
-            border: 1px solid var(--glass-border);
-            border-radius: 8px;
-            padding: 1.5rem;
-            margin-top: 1rem;
-            width: 100%;
-        }
-    </style>
+    <link rel="preconnect" href="https://fonts.googleapis.com">
+    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/app.css?v=3">
+    <script src="/app.js?v=3"></script>
 </head>
-<body>
-    <div class="background-orbs">
-        <div class="orb orb-1"></div>
-        <div class="orb orb-2"></div>
-        <div class="orb orb-3"></div>
-    </div>
-
-    <div class="container" style="position: relative; z-index: 10;">
-        <div style="margin-bottom: 20px;">
-            <a href="/" class="btn" style="text-decoration: none; background: rgba(255,255,255,0.1);">&larr; Back to Events</a>
+<body class="app">
+    <header class="topbar">
+        <div class="topbar-inner">
+            <a href="/" class="brand">
+                <img src="https://upload.wikimedia.org/wikipedia/commons/3/32/Dhaka_Wikimedia_Community_logo-vertical-en.svg" alt="">
+                <span>Live Leaderboard<small>Wikimedia events</small></span>
+            </a>
+            <nav class="nav-links">
+                <a href="/" class="nav-link"><i data-icon="chevronLeft"></i><span class="label-text">All events</span></a>
+                <a href="#" class="nav-link hidden" id="manageLink"><i data-icon="settings"></i><span class="label-text">Manage</span></a>
+            </nav>
+            <div class="topbar-spacer"></div>
+            <button class="btn btn-ghost btn-sm" id="tvBtn" title="Full-screen view for projectors"><i data-icon="maximize" class="i-sm"></i><span class="label-text">Present</span></button>
         </div>
-        
-        <header class="glass-panel main-header" style="flex-wrap: wrap; gap: 20px;">
-            <div class="logo-area">
-                <img src="https://upload.wikimedia.org/wikipedia/commons/3/32/Dhaka_Wikimedia_Community_logo-vertical-en.svg" alt="Logo" class="logo" style="width: 40px; height: 40px;">
-                <div>
-                    <h1 id="eventName">Loading Event...</h1>
-                    <p class="subtitle" id="eventDesc">Tracking contributions in real-time | UTC+6</p>
-                </div>
-            </div>
-        </header>
+    </header>
 
-        <section class="stats-grid" id="statsGrid">
-            <!-- Stat cards are rendered from the event's visible columns -->
+    <main class="page">
+        <!-- Event header -->
+        <section class="card event-hero">
+            <div style="position:relative;z-index:1;min-width:0">
+                <div style="display:flex;gap:.5rem;flex-wrap:wrap" id="badges"></div>
+                <h1 id="eventName">Loading event…</h1>
+                <p class="desc" id="eventDesc"></p>
+                <div class="meta" id="eventMeta"></div>
+            </div>
+            <div class="countdown" id="countdown"></div>
         </section>
 
-        <main class="glass-panel leaderboard-section">
-            <div class="leaderboard-header">
-                <h2>Leaderboard</h2>
-                <div class="live-indicator" style="display: flex; align-items: center; gap: 10px;">
-                    <div><span class="dot"></span> Updates every 5 minutes</div>
-                    <button id="refreshBtn" class="primary-btn" style="padding: 4px 12px; font-size: 0.8rem; min-width: 100px;">Refresh Now</button>
+        <!-- Stat tiles: rendered from the event's visible columns -->
+        <section class="stat-tiles" id="statsGrid"></section>
+
+        <!-- Top 3 -->
+        <section class="podium hidden" id="podium"></section>
+
+        <!-- Leaderboard -->
+        <section class="card" style="overflow:hidden">
+            <div class="card-head" style="flex-wrap:wrap">
+                <div>
+                    <h2><i data-icon="trophy"></i>Leaderboard</h2>
+                    <p id="rankedBy">&nbsp;</p>
+                </div>
+                <div style="display:flex;align-items:center;gap:.75rem;flex-wrap:wrap">
+                    <span class="live-pill" id="liveStatus"><span class="dot"></span><span id="liveText">Updates every 5 minutes</span></span>
+                    <button id="refreshBtn" class="btn btn-ghost btn-sm hide-tv"><i data-icon="refresh" class="i-sm"></i>Refresh now</button>
                 </div>
             </div>
-            
-            <div class="table-container">
-                <table id="leaderboardTable">
-                    <thead>
-                        <tr id="tableHeaders">
-                            <th>Rank</th>
-                            <th>Editor</th>
-                        </tr>
-                    </thead>
+            <div class="toolbar hide-tv" style="border-bottom:1px solid var(--border)">
+                <label class="search">
+                    <span class="sr-only">Find an editor</span>
+                    <i data-icon="search" class="i-sm"></i>
+                    <input type="search" class="input" id="searchInput" placeholder="Find an editor…">
+                </label>
+                <span class="faint" style="font-size:.82rem" id="updatedAt"></span>
+            </div>
+            <div class="lb-wrap">
+                <table class="lb" id="leaderboardTable">
+                    <thead><tr id="tableHeaders"><th>Rank</th><th>Editor</th></tr></thead>
                     <tbody id="leaderboardBody">
-                        <tr><td colspan="5" style="text-align:center;">Loading...</td></tr>
+                        <tr><td colspan="7" style="text-align:center;padding:2rem" class="faint">Loading…</td></tr>
                     </tbody>
                 </table>
             </div>
-        </main>
-    </div>
+        </section>
 
-    <!-- Notification Toast -->
-    <div id="toast" class="toast glass-panel hidden"></div>
+        <footer class="foot">
+            Created by <a href="https://meta.wikimedia.org/wiki/User:MdsShakil" target="_blank" rel="noopener">Shakil Hosen</a> ·
+            Source on <a href="https://github.com/shakil-mdshosen/wikimedia-live-leaderboard" target="_blank" rel="noopener">GitHub</a> ·
+            Times shown in UTC+6
+        </footer>
+    </main>
+
+    <button class="btn btn-ghost tv-exit" id="tvExit"><i data-icon="minimize" class="i-sm"></i>Exit</button>
 
     <script>
-        let slug = window.location.pathname.split('/').pop();
+        hydrateIcons();
+
+        const slug = window.location.pathname.split('/')[2];
         let eventData = null;
-        
+        let lastData = null;
+        let prevRanks = null;      // username -> rank at the previous poll
+        let prevStats = null;
+        let lastUpdated = null;
+
         const POLL_INTERVAL = 30000;
-        
-        // Formatter
-        const formatNum = (num) => new Intl.NumberFormat().format(num);
+
+        // Formatters
+        const formatNum = (num) => new Intl.NumberFormat().format(num || 0);
         const formatBytes = (bytes) => {
-            if (bytes === 0) return '0 B';
-            const sign = bytes < 0 ? '-' : '+';
+            if (!bytes) return '0 B';
+            const sign = bytes < 0 ? '−' : '+';
             bytes = Math.abs(bytes);
             const k = 1024;
             const sizes = ['B', 'KB', 'MB', 'GB'];
-            const i = Math.floor(Math.log(bytes) / Math.log(k));
-            return `${sign} ${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
+            const i = Math.min(sizes.length - 1, Math.floor(Math.log(bytes) / Math.log(k)));
+            return `${sign}${parseFloat((bytes / Math.pow(k, i)).toFixed(1))} ${sizes[i]}`;
         };
 
         // One entry per metric column the board can show. The event's
         // display_columns setting picks which of these are visible.
         const METRICS = {
-            total_edits: { label: 'Total Edits', stat: g => formatNum(g.total_edits), cell: e => formatNum(e.total_edits) },
-            articles_created: { label: 'Articles Created', stat: g => formatNum(g.total_articles_created || 0), cell: e => formatNum(e.articles_created || 0) },
-            words_created: { label: 'Words Created', stat: g => formatNum(g.total_words_created || 0), cell: e => formatNum(e.words_created || 0) },
-            file_uploads: { label: 'File Uploads', stat: g => formatNum(g.total_uploads), cell: e => formatNum(e.file_uploads) },
-            bytes_added: { label: 'Bytes Added', stat: g => formatBytes(g.bytes_added), cell: e => `<span style="color: var(--accent-green)">${formatBytes(e.bytes_changed)}</span>` },
+            total_edits:      { label: 'Total Edits',      icon: 'edit',   statKey: 'total_edits',            stat: g => formatNum(g.total_edits),                 value: e => e.total_edits || 0,      cell: e => formatNum(e.total_edits) },
+            articles_created: { label: 'Articles Created', icon: 'file',   statKey: 'total_articles_created', stat: g => formatNum(g.total_articles_created || 0), value: e => e.articles_created || 0, cell: e => formatNum(e.articles_created || 0) },
+            words_created:    { label: 'Words Created',    icon: 'text',   statKey: 'total_words_created',    stat: g => formatNum(g.total_words_created || 0),    value: e => e.words_created || 0,    cell: e => formatNum(e.words_created || 0) },
+            file_uploads:     { label: 'File Uploads',     icon: 'upload', statKey: 'total_uploads',          stat: g => formatNum(g.total_uploads),                value: e => e.file_uploads || 0,     cell: e => formatNum(e.file_uploads) },
+            bytes_added:      { label: 'Bytes Added',      icon: 'bytes',  statKey: 'bytes_added',            stat: g => formatBytes(g.bytes_added),                value: e => e.bytes_changed || 0,    cell: e => `<span class="${(e.bytes_changed || 0) < 0 ? 'bytes-neg' : 'bytes-pos'}">${formatBytes(e.bytes_changed)}</span>` },
         };
         const METRIC_ORDER = ['total_edits', 'articles_created', 'words_created', 'file_uploads', 'bytes_added'];
 
@@ -116,25 +130,55 @@
             return METRIC_ORDER.filter(m => cols.includes(m));
         };
 
-        const toast = document.getElementById('toast');
-        const showToast = (message, isError = false) => {
-            toast.textContent = message;
-            toast.style.borderLeftColor = isError ? '#ef4444' : 'var(--accent-green)';
-            toast.classList.remove('hidden');
-            setTimeout(() => toast.classList.add('show'), 10);
-            setTimeout(() => {
-                toast.classList.remove('show');
-                setTimeout(() => toast.classList.add('hidden'), 300);
-            }, 3000);
-        };
-
         let pollIntervalId = null;
 
         async function init() {
+            fetch('/api/me').then(r => r.ok ? r.json() : null).then(me => {
+                if (me && eventData && (me.role === 'superadmin' || me.username === eventData.creator_username)) showManage();
+                window._me = me;
+            }).catch(() => {});
             await fetchLiveStats();
-            pollIntervalId = setInterval(fetchLiveStats, POLL_INTERVAL);
+            // Ended events keep their final tallies: no need to poll them.
+            if (!eventData || eventStatus(eventData) !== 'ended') {
+                pollIntervalId = setInterval(fetchLiveStats, POLL_INTERVAL);
+            }
+            setInterval(tick, 1000);
+            document.getElementById('searchInput').addEventListener('input', () => lastData && renderTable(lastData));
         }
 
+        function showManage() {
+            const a = document.getElementById('manageLink');
+            a.href = `/event/${encodeURIComponent(slug)}/edit`;
+            a.classList.remove('hidden');
+        }
+
+        // ---------- Countdown ----------
+        function tick() {
+            if (!eventData) return;
+            const status = eventStatus(eventData);
+            const el = document.getElementById('countdown');
+            if (status === 'ended') {
+                el.innerHTML = `<div class="label">Final results</div><div class="ended">Event has ended</div><div class="faint" style="font-size:.85rem">${fmtDate(eventData.end_time)}</div>`;
+            } else {
+                const target = status === 'live' ? bdToMs(eventData.end_time) : bdToMs(eventData.start_time);
+                let s = Math.max(0, Math.floor((target - Date.now()) / 1000));
+                const d = Math.floor(s / 86400); s %= 86400;
+                const h = Math.floor(s / 3600); s %= 3600;
+                const m = Math.floor(s / 60); s %= 60;
+                const pad = n => String(n).padStart(2, '0');
+                const units = [[d, 'days'], [pad(h), 'hrs'], [pad(m), 'min'], [pad(s), 'sec']]
+                    .map(([v, l]) => `<div class="unit"><b>${v}</b><small>${l}</small></div>`).join('');
+                const bar = status === 'live'
+                    ? `<div class="progress" title="${Math.round(eventProgress(eventData) * 100)}% elapsed"><div style="width:${(eventProgress(eventData) * 100).toFixed(2)}%"></div></div>` : '';
+                el.innerHTML = `<div class="label">${status === 'live' ? 'Ends in' : 'Starts in'}</div><div class="units">${units}</div>${bar}`;
+            }
+            if (lastUpdated) {
+                const sec = Math.round((Date.now() - lastUpdated) / 1000);
+                document.getElementById('updatedAt').textContent = sec < 5 ? 'Updated just now' : `Updated ${relTime(lastUpdated)}`;
+            }
+        }
+
+        // ---------- Data ----------
         async function fetchLiveStats() {
             try {
                 // Cache buster: without it a browser can keep showing a
@@ -142,80 +186,148 @@
                 const res = await fetch(`/api/events/${slug}/live-stats?t=${Date.now()}`);
                 if (!res.ok) throw new Error("Failed to fetch event data");
                 const data = await res.json();
-                
+
                 eventData = data.event;
+                lastData = data;
+                lastUpdated = Date.now();
+                if (window._me && (window._me.role === 'superadmin' || window._me.username === eventData.creator_username)) showManage();
 
-                const now = Date.now();
-                // eventData.end_time is naive Bangladesh Local Time (e.g. "2026-06-12T23:59:00")
-                // By appending 'Z', we force it to represent that exact hour in UTC. 
-                // Then we subtract 6 hours to get the TRUE UTC timestamp.
-                const endDateUtcTimestamp = new Date(eventData.end_time + 'Z').getTime() - (6 * 60 * 60 * 1000);
-
-                if (now > endDateUtcTimestamp) {
-                    const statusText = document.querySelector('.live-indicator div');
-                    if (statusText) {
-                        statusText.innerHTML = `<span class="dot" style="background-color: #ef4444; box-shadow: 0 0 5px #ef4444;"></span> Event has ended`;
-                    }
-                    const refreshBtn = document.getElementById('refreshBtn');
-                    if (refreshBtn) refreshBtn.style.display = 'none';
-                    
-                    if (pollIntervalId) {
-                        clearInterval(pollIntervalId);
-                        pollIntervalId = null;
-                    }
+                const status = eventStatus(eventData);
+                if (status === 'ended') {
+                    // Final tallies are kept; stop polling and hide refresh.
+                    const pill = document.getElementById('liveStatus');
+                    pill.classList.add('off');
+                    document.getElementById('liveText').textContent = 'Event has ended · final results';
+                    document.getElementById('refreshBtn').style.display = 'none';
+                    if (pollIntervalId) { clearInterval(pollIntervalId); pollIntervalId = null; }
+                } else if (status === 'upcoming') {
+                    document.getElementById('liveStatus').classList.add('off');
+                    document.getElementById('liveText').textContent = 'Tracking starts when the event begins';
                 }
 
-                // Update UI Headers
-                document.getElementById('eventName').textContent = eventData.name;
-                const rankingNote = eventData.ranking_metric === 'articles_created'
-                    ? ` | Ranked by Articles Created (namespaces: ${eventData.article_namespaces || '0'})`
-                    : eventData.ranking_metric === 'words_created'
-                    ? ` | Ranked by Words Created (namespaces: ${eventData.article_namespaces || '0'})`
-                    : '';
-                document.getElementById('eventDesc').textContent = `${eventData.description || 'Live Leaderboard'} | Target: ${eventData.target_wikis} | By: ${eventData.creator_username}${rankingNote}`;
+                renderHeader(data);
+                renderStats(data);
+                renderPodium(data);
+                renderTable(data);
+                tick();
 
-                // Stat cards + table columns follow the event's visible
-                // columns setting; default events look exactly as before.
-                const visible = visibleColumns(eventData);
-
-                document.getElementById('statsGrid').innerHTML =
-                    `<div class="glass-panel stat-card"><h3>Editors</h3><div class="stat-value">${formatNum(data.global_stats.total_editors)}</div></div>` +
-                    visible.map(m => `<div class="glass-panel stat-card"><h3>${METRICS[m].label}</h3><div class="stat-value">${METRICS[m].stat(data.global_stats)}</div></div>`).join('');
-
-                document.getElementById('tableHeaders').innerHTML =
-                    '<th>Rank</th><th>Editor</th>' + visible.map(m => `<th>${METRICS[m].label}</th>`).join('');
-
-                // Render Table
-                const tbody = document.getElementById('leaderboardBody');
-                tbody.innerHTML = '';
-                if(data.leaderboard.length === 0) {
-                    tbody.innerHTML = `<tr><td colspan="${2 + visible.length}" style="text-align: center;">No editors participating yet.</td></tr>`;
-                    return;
-                }
-
-                data.leaderboard.forEach(entry => {
-                    const row = document.createElement('tr');
-                    if(entry.rank <= 3) row.classList.add(`rank-${entry.rank}`);
-
-                    row.innerHTML = `
-                        <td>#${entry.rank}</td>
-                        <td><a href="https://meta.wikimedia.org/wiki/User:${encodeURIComponent(entry.username)}" target="_blank" style="color: var(--primary); text-decoration: none; font-weight: 600;">${entry.username}</a></td>
-                        ${visible.map(m => `<td>${METRICS[m].cell(entry)}</td>`).join('')}
-                    `;
-                    tbody.appendChild(row);
-                });
-
+                prevRanks = Object.fromEntries(data.leaderboard.map(e => [e.username, e.rank]));
+                prevStats = data.global_stats;
             } catch (e) {
                 console.error(e);
                 showToast("Failed to load event data", true);
             }
         }
 
+        const rankMetric = () => METRICS[eventData.ranking_metric] ? eventData.ranking_metric : 'total_edits';
+
+        function renderHeader(data) {
+            const ev = data.event;
+            document.title = `${ev.name} - Wikimedia Live Leaderboard`;
+            document.getElementById('eventName').textContent = ev.name;
+            const desc = document.getElementById('eventDesc');
+            desc.textContent = ev.description || '';
+            desc.style.display = ev.description ? '' : 'none';
+
+            const rm = rankMetric();
+            document.getElementById('badges').innerHTML = statusBadge(eventStatus(ev)) +
+                (rm !== 'total_edits' ? `<span class="badge badge-brand">${icon('trophy', 'i-sm')}Ranked by ${esc(METRICS[rm].label)}</span>` : '');
+
+            const wikis = String(ev.target_wikis || '').split(',').map(s => s.trim()).filter(Boolean);
+            document.getElementById('eventMeta').innerHTML = `
+                <span>${icon('calendar', 'i-sm')}${fmtDate(ev.start_time)} – ${fmtDate(ev.end_time)}</span>
+                <span>${icon('user', 'i-sm')}Organized by ${esc(ev.creator_username)}</span>
+                <span style="flex-basis:100%;height:0"></span>
+                <span class="wiki-chips">${icon('globe', 'i-sm')}${wikis.map(w => `<span class="wiki-chip">${esc(w)}</span>`).join('')}</span>`;
+
+            const ns = (rm === 'articles_created' || rm === 'words_created') ? ` · namespaces ${esc(ev.article_namespaces || '0')}` : '';
+            document.getElementById('rankedBy').innerHTML = `Ranked by ${esc(METRICS[rm].label.toLowerCase())}${ns}`;
+        }
+
+        function renderStats(data) {
+            const g = data.global_stats;
+            const visible = visibleColumns(eventData);
+            const rm = rankMetric();
+            const changed = (key) => prevStats && prevStats[key] !== g[key] ? ' bump' : '';
+            document.getElementById('statsGrid').innerHTML =
+                `<div class="card stat-tile"><div class="l">${icon('users', 'i-sm')}Editors</div><div class="v${changed('total_editors')}">${formatNum(g.total_editors)}</div></div>` +
+                visible.map(m => `
+                    <div class="card stat-tile ${m === rm ? 'primary' : ''}">
+                        <div class="l">${icon(METRICS[m].icon, 'i-sm')}${METRICS[m].label}</div>
+                        <div class="v${changed(METRICS[m].statKey)}">${METRICS[m].stat(g)}</div>
+                    </div>`).join('');
+        }
+
+        function renderPodium(data) {
+            const el = document.getElementById('podium');
+            const top = data.leaderboard.slice(0, 3);
+            const rm = rankMetric();
+            if (!top.length || top.every(e => !METRICS[rm].value(e))) { el.classList.add('hidden'); return; }
+            const spot = (e, n) => e ? `
+                <div class="podium-spot p${n}">
+                    <span class="medal">${n}</span>
+                    <span class="avatar">${esc(initials(e.username))}</span>
+                    <div class="name"><a href="https://meta.wikimedia.org/wiki/User:${encodeURIComponent(e.username)}" target="_blank" rel="noopener">${esc(e.username)}</a></div>
+                    <div class="score">${METRICS[rm].cell(e)}</div>
+                    <div class="score-l">${METRICS[rm].label}</div>
+                </div>` : '<div></div>';
+            // Display order: 2nd, 1st, 3rd
+            el.innerHTML = spot(top[1], 2) + spot(top[0], 1) + spot(top[2], 3);
+            el.classList.remove('hidden');
+        }
+
+        function renderTable(data) {
+            const visible = visibleColumns(eventData);
+            const rm = rankMetric();
+            const max = Math.max(1, ...data.leaderboard.map(e => METRICS[rm].value(e)));
+
+            document.getElementById('tableHeaders').innerHTML =
+                '<th>Rank</th><th>Editor</th>' + visible.map(m => `<th class="${m === rm ? 'sorted' : ''}">${METRICS[m].label}</th>`).join('');
+
+            const tbody = document.getElementById('leaderboardBody');
+            const span = 2 + visible.length;
+            if (data.leaderboard.length === 0) {
+                tbody.innerHTML = `<tr><td colspan="${span}" style="text-align:center;padding:0"><div class="empty"><div class="empty-icon">${icon('users')}</div><strong>No editors participating yet</strong><span>Participants will appear here once they are added.</span></div></td></tr>`;
+                return;
+            }
+            const q = document.getElementById('searchInput').value.trim().toLowerCase();
+            const rows = data.leaderboard.filter(e => !q || e.username.toLowerCase().includes(q));
+            if (!rows.length) {
+                tbody.innerHTML = `<tr><td colspan="${span}" style="text-align:center;padding:2rem" class="faint">No editors match “${esc(q)}”.</td></tr>`;
+                return;
+            }
+
+            tbody.innerHTML = rows.map(entry => {
+                let move = '';
+                let flash = false;
+                if (prevRanks) {
+                    const before = prevRanks[entry.username];
+                    if (before === undefined) flash = true;
+                    else if (before > entry.rank) { move = `<span class="move up" title="Up ${before - entry.rank}">${icon('up', 'i-sm')}${before - entry.rank}</span>`; flash = true; }
+                    else if (before < entry.rank) move = `<span class="move down" title="Down ${entry.rank - before}">${icon('down', 'i-sm')}${entry.rank - before}</span>`;
+                }
+                const cls = [entry.rank <= 3 ? `r${entry.rank}` : '', flash ? 'flash' : ''].join(' ').trim();
+                const cells = visible.map(m => {
+                    if (m === rm) {
+                        const pct = (METRICS[m].value(entry) / max * 100).toFixed(1);
+                        return `<td class="sorted">${METRICS[m].cell(entry)}<span class="share"><i style="width:${Math.max(0, pct)}%"></i></span></td>`;
+                    }
+                    return `<td class="num">${METRICS[m].cell(entry)}</td>`;
+                }).join('');
+                return `
+                    <tr class="${cls}">
+                        <td><span class="pos-wrap"><span class="pos">${entry.rank}</span>${move}</span></td>
+                        <td><div class="user"><span class="avatar sm">${esc(initials(entry.username))}</span><a href="https://meta.wikimedia.org/wiki/User:${encodeURIComponent(entry.username)}" target="_blank" rel="noopener">${esc(entry.username)}</a></div></td>
+                        ${cells}
+                    </tr>`;
+            }).join('');
+        }
+
         // Refresh
         document.getElementById('refreshBtn').addEventListener('click', async () => {
             const btn = document.getElementById('refreshBtn');
             btn.disabled = true;
-            btn.textContent = 'Refreshing...';
+            btn.innerHTML = icon('refresh', 'i-sm spin') + 'Refreshing…';
             try {
                 await fetch(`/api/events/${slug}/refresh`, {method: 'POST'});
                 await fetchLiveStats();
@@ -223,9 +335,23 @@
                 console.error(e);
             } finally {
                 btn.disabled = false;
-                btn.textContent = 'Refresh Now';
+                btn.innerHTML = icon('refresh', 'i-sm') + 'Refresh now';
             }
         });
+
+        // Presentation mode: hide chrome and go full screen (for projectors).
+        const setTv = (on) => {
+            document.body.classList.toggle('tv', on);
+            if (on && document.documentElement.requestFullscreen && !document.fullscreenElement) {
+                document.documentElement.requestFullscreen().catch(() => {});
+            } else if (!on && document.fullscreenElement) {
+                document.exitFullscreen().catch(() => {});
+            }
+        };
+        document.getElementById('tvBtn').addEventListener('click', () => setTv(true));
+        document.getElementById('tvExit').addEventListener('click', () => setTv(false));
+        document.addEventListener('fullscreenchange', () => { if (!document.fullscreenElement) document.body.classList.remove('tv'); });
+        document.addEventListener('keydown', (e) => { if (e.key === 'Escape') setTv(false); });
 
         init();
     </script>
