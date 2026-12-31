@@ -4,21 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Edit Event - Wikimedia Live Leaderboard</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/app.css?v=4">
-    <script src="/app.js?v=4"></script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link href="https://tools-static.wmflabs.org/fontcdn/css2?family=Anek+Bangla:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/app.css?v=5">
+    <script src="/app.js?v=5"></script>
 </head>
 <body class="app">
     <header class="topbar">
         <div class="topbar-inner">
             <a href="/" class="brand">
-                <img src="https://upload.wikimedia.org/wikipedia/commons/3/32/Dhaka_Wikimedia_Community_logo-vertical-en.svg" alt="">
+                <span class="brand-mark"><img src="https://upload.wikimedia.org/wikipedia/commons/3/32/Dhaka_Wikimedia_Community_logo-vertical-en.svg" alt=""></span>
                 <span>Live Leaderboard<small>Wikimedia events</small></span>
             </a>
             <nav class="nav-links">
-                <a href="/" class="nav-link"><i data-icon="home"></i><span class="label-text">Home</span></a>
-                <a href="/dashboard" class="nav-link active"><i data-icon="grid"></i><span class="label-text">Dashboard</span></a>
+                <a href="/" class="nav-link" title="All events"><i data-icon="calendar"></i><span class="label-text">All events</span></a>
+                <a href="/dashboard" class="nav-link active" title="Dashboard"><i data-icon="grid"></i><span class="label-text">Dashboard</span></a>
             </nav>
             <div class="topbar-spacer"></div>
             <div id="userChip" class="user-chip hidden"></div>
@@ -29,32 +29,24 @@
     <main class="page">
         <div class="page-head">
             <div>
-                <nav class="breadcrumb">
-                    <a href="/dashboard"><i data-icon="chevronLeft" class="i-sm"></i></a>
-                    <a href="/dashboard">Dashboard</a><span>/</span><span>Manage event</span>
-                </nav>
-                <h1 style="display:flex;align-items:center;gap:.7rem;flex-wrap:wrap">
-                    <span id="eventName">Loading event…</span>
+                <a class="back-link" href="/dashboard"><i data-icon="chevronLeft" class="i-sm"></i>Dashboard</a>
+                <div class="title-row">
+                    <h1 id="eventName">Loading event…</h1>
                     <span id="statusBadge"></span>
-                </h1>
-                <p id="eventDesc">Admin settings</p>
+                </div>
+                <p id="eventDesc">&nbsp;</p>
             </div>
             <div class="page-actions">
                 <button class="btn btn-ghost" id="copyLinkBtn" title="Copy public link"><i data-icon="copy"></i>Copy link</button>
                 <button class="btn btn-ghost" id="refreshBtn" title="Fetch fresh stats from the wikis now"><i data-icon="refresh"></i>Refresh stats</button>
-                <a id="viewLiveBtn" href="#" class="btn" target="_blank" rel="noopener"><i data-icon="external"></i>View live board</a>
+                <a id="viewLiveBtn" href="#" class="btn btn-ghost" target="_blank" rel="noopener"><i data-icon="external"></i>View leaderboard</a>
             </div>
         </div>
 
         <div class="edit-layout">
             <!-- Settings -->
-            <section class="card" style="overflow:visible">
-                <div class="card-head">
-                    <div>
-                        <h2><i data-icon="settings"></i>Event settings</h2>
-                        <p>Changes apply to the public leaderboard after saving</p>
-                    </div>
-                </div>
+            <section class="card">
+                <div class="card-head"><h2>Settings</h2></div>
                 <form id="editEventForm" novalidate>
                     <div class="form-section">
                         <div class="form-section-title">Basics</div>
@@ -119,13 +111,13 @@
                                 <input type="datetime-local" class="input" id="evEnd" required>
                             </div>
                         </div>
-                        <p class="hint">Your local time.</p>
+                        <p class="hint">Bangladesh time (UTC+6).</p>
                         <div id="formMessage" class="alert" role="alert" style="margin-top:1rem"></div>
                     </div>
 
                     <div class="save-bar">
                         <span class="save-state" id="saveState">All changes saved</span>
-                        <div style="display:flex;gap:.5rem">
+                        <div>
                             <button type="button" class="btn btn-ghost" id="resetBtn" disabled>Discard</button>
                             <button type="submit" class="btn" id="saveBtn"><i data-icon="check"></i>Save changes</button>
                         </div>
@@ -134,14 +126,9 @@
             </section>
 
             <!-- Editors -->
-            <div class="sticky-col">
+            <div class="side-col">
                 <section class="card" style="overflow:hidden">
-                    <div class="card-head">
-                        <div>
-                            <h2><i data-icon="users"></i>Participants</h2>
-                            <p>Editors tracked on this leaderboard</p>
-                        </div>
-                    </div>
+                    <div class="card-head"><h2>Participants</h2></div>
                     <div class="mini-stats">
                         <div class="mini-stat"><div class="v" id="msEditors">–</div><div class="l">Editors</div></div>
                         <div class="mini-stat"><div class="v" id="msEdits">–</div><div class="l">Total edits</div></div>
@@ -149,16 +136,16 @@
                     </div>
                     <div class="add-editor-wrap">
                         <div class="add-editor">
-                            <input type="text" class="input" id="editorInput" placeholder="Wikimedia username(s)…" autocomplete="off">
+                            <input type="text" class="input" id="editorInput" placeholder="Wikimedia usernames" aria-label="Wikimedia usernames to add" autocomplete="off">
                             <button id="addEditorBtn" class="btn"><i data-icon="userPlus"></i>Add</button>
                         </div>
-                        <p class="hint">Separate several usernames with commas or new lines to add them at once.</p>
+                        <p class="hint">Separate several names with commas.</p>
                     </div>
                     <div class="editor-filter">
                         <label class="search">
                             <span class="sr-only">Filter editors</span>
                             <i data-icon="search" class="i-sm"></i>
-                            <input type="search" class="input" id="editorFilter" placeholder="Filter editors…">
+                            <input type="search" class="input" id="editorFilter" placeholder="Find an editor">
                         </label>
                     </div>
                     <div class="editor-list" id="editorsBody">
@@ -167,21 +154,24 @@
                     </div>
                 </section>
 
-                <section class="card danger-zone">
-                    <div class="card-head"><h2><i data-icon="alert"></i>Danger zone</h2></div>
-                    <div class="card-body danger-row">
-                        <p>Delete this event, its leaderboard and its participant list. This cannot be undone.</p>
-                        <button class="btn btn-danger" id="deleteBtn"><i data-icon="trash"></i>Delete</button>
+                <section class="card danger-row">
+                    <div>
+                        <h2>Delete event</h2>
+                        <p>Removes the leaderboard and its participants for good.</p>
                     </div>
+                    <button class="btn btn-danger" id="deleteBtn"><i data-icon="trash"></i>Delete</button>
                 </section>
             </div>
         </div>
-
-        <footer class="foot">
-            Created by <a href="https://meta.wikimedia.org/wiki/User:MdsShakil" target="_blank" rel="noopener">Shakil Hosen</a> ·
-            Source on <a href="https://github.com/shakil-mdshosen/wikimedia-live-leaderboard" target="_blank" rel="noopener">GitHub</a>
-        </footer>
     </main>
+
+    <footer class="foot">
+        <div class="wrap">
+            <span>Created by <a href="https://meta.wikimedia.org/wiki/User:MdsShakil" target="_blank" rel="noopener">Shakil Hosen</a></span>
+            <a href="https://github.com/shakil-mdshosen/wikimedia-live-leaderboard" target="_blank" rel="noopener">Source on GitHub</a>
+            <span class="right">Times are Bangladesh time (UTC+6)</span>
+        </div>
+    </footer>
 
     <script>
         hydrateIcons();
@@ -282,11 +272,10 @@
             document.title = `Manage ${eventData.name} - Wikimedia Live Leaderboard`;
             document.getElementById('eventName').textContent = eventData.name;
             document.getElementById('statusBadge').innerHTML = statusBadge(status);
-            const timing = status === 'live' ? `ends ${relTime(bdToMs(eventData.end_time))}`
-                : status === 'upcoming' ? `starts ${relTime(bdToMs(eventData.start_time))}`
-                : `ended ${fmtDate(eventData.end_time, false)}`;
-            document.getElementById('eventDesc').innerHTML =
-                `<span class="mono">/event/${esc(eventData.slug)}</span> · ${esc(timing)} · by ${esc(eventData.creator_username)}`;
+            const timing = status === 'live' ? `Ends ${relTime(bdToMs(eventData.end_time))}`
+                : status === 'upcoming' ? `Starts ${relTime(bdToMs(eventData.start_time))}`
+                : `Ended ${fmtDate(eventData.end_time, false)}`;
+            document.getElementById('eventDesc').textContent = `${timing}, organized by ${eventData.creator_username}`;
 
             const metric = eventData.ranking_metric || 'total_edits';
             document.getElementById('msEditors').textContent = fmtNum(stats.total_editors);
@@ -326,7 +315,7 @@
             const body = document.getElementById('editorsBody');
             const q = document.getElementById('editorFilter').value.trim().toLowerCase();
             if (leaderboard.length === 0) {
-                body.innerHTML = `<div class="empty"><div class="empty-icon">${icon('users')}</div><strong>No participants yet</strong><span>Add Wikimedia usernames above to start tracking.</span></div>`;
+                body.innerHTML = `<div class="empty"><strong>No participants yet</strong><span>Add Wikimedia usernames above to start tracking.</span></div>`;
                 return;
             }
             const rows = leaderboard.filter(e => !q || e.username.toLowerCase().includes(q));
@@ -341,18 +330,14 @@
                 if (metric === 'articles_created' || metric === 'words_created') parts.push(`${fmtNum(entry.articles_created)} articles`);
                 if (metric === 'words_created') parts.push(`${fmtNum(entry.words_created)} words`);
                 if (metric === 'total_edits') parts.push(`${fmtNum(entry.bytes_changed)} bytes`, `${fmtNum(entry.file_uploads)} uploads`);
-                const r = entry.rank <= 3 ? ` r${entry.rank}` : '';
                 return `
-                    <div class="editor-item">
-                        <span class="rank${r}">${entry.rank}</span>
-                        <span class="avatar sm">${esc(initials(entry.username))}</span>
+                    <div class="editor-item${entry.rank <= 3 ? ` p${entry.rank}` : ''}">
+                        <span class="rank">${entry.rank}</span>
                         <div class="who">
                             <a href="https://meta.wikimedia.org/wiki/User:${encodeURIComponent(entry.username)}" target="_blank" rel="noopener">${u}</a>
-                            <small>${parts.join(' · ')}</small>
+                            <small>${parts.join(', ')}</small>
                         </div>
-                        <div class="actions">
-                            <button class="icon-btn danger" title="Remove ${u}" aria-label="Remove ${u}" data-remove="${u}">${icon('trash', 'i-sm')}</button>
-                        </div>
+                        <button class="icon-btn danger" title="Remove ${u}" aria-label="Remove ${u}" data-remove="${u}">${icon('trash', 'i-sm')}</button>
                     </div>`;
             }).join('');
             body.querySelectorAll('[data-remove]').forEach(b =>

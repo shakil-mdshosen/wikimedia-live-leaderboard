@@ -144,6 +144,17 @@
         return d.toLocaleString(undefined, opts);
     };
 
+    // Start and end dates without repeating the shared parts ("Jan 3 – 10, 2027").
+    window.fmtRange = (start, end) => {
+        const day = (t) => { const s = String(t); return new Date(Date.UTC(+s.slice(0, 4), +s.slice(5, 7) - 1, +s.slice(8, 10))); };
+        const fmt = new Intl.DateTimeFormat(undefined, { month: 'short', day: 'numeric', year: 'numeric', timeZone: 'UTC' });
+        try { return fmt.formatRange(day(start), day(end)); }
+        catch (e) { return `${fmtDate(start, false)} – ${fmtDate(end, false)}`; }
+    };
+
+    // "a, b, c" -> ['a', 'b', 'c'] (target wikis, columns)
+    window.splitList = (s) => String(s || '').split(',').map(v => v.trim()).filter(Boolean);
+
     window.relTime = (ms) => {
         const diff = ms - Date.now();
         const abs = Math.abs(diff);
@@ -154,10 +165,12 @@
         }
     };
 
-    window.RANKING_LABELS = {
-        total_edits: 'Total Edits',
-        articles_created: 'Articles Created',
-        words_created: 'Words Created',
+    // Short unit shown after a score. Keys match the API's ranking_metric and
+    // the leaderboard entry fields.
+    window.RANK_UNITS = {
+        total_edits: 'edits',
+        articles_created: 'articles',
+        words_created: 'words',
     };
 
     // ---- Toasts ----

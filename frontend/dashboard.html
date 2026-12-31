@@ -4,21 +4,21 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Dashboard - Wikimedia Live Leaderboard</title>
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/app.css?v=4">
-    <script src="/app.js?v=4"></script>
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link href="https://tools-static.wmflabs.org/fontcdn/css2?family=Anek+Bangla:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/app.css?v=5">
+    <script src="/app.js?v=5"></script>
 </head>
 <body class="app">
     <header class="topbar">
         <div class="topbar-inner">
             <a href="/" class="brand">
-                <img src="https://upload.wikimedia.org/wikipedia/commons/3/32/Dhaka_Wikimedia_Community_logo-vertical-en.svg" alt="">
+                <span class="brand-mark"><img src="https://upload.wikimedia.org/wikipedia/commons/3/32/Dhaka_Wikimedia_Community_logo-vertical-en.svg" alt=""></span>
                 <span>Live Leaderboard<small>Wikimedia events</small></span>
             </a>
             <nav class="nav-links">
-                <a href="/" class="nav-link"><i data-icon="home"></i><span class="label-text">Home</span></a>
-                <a href="/dashboard" class="nav-link active"><i data-icon="grid"></i><span class="label-text">Dashboard</span></a>
+                <a href="/" class="nav-link" title="All events"><i data-icon="calendar"></i><span class="label-text">All events</span></a>
+                <a href="/dashboard" class="nav-link active" aria-current="page" title="Dashboard"><i data-icon="grid"></i><span class="label-text">Dashboard</span></a>
             </nav>
             <div class="topbar-spacer"></div>
             <div id="userChip" class="user-chip hidden"></div>
@@ -29,7 +29,7 @@
     <main class="page">
         <div class="page-head">
             <div>
-                <h1 id="greeting">Dashboard</h1>
+                <h1>Dashboard</h1>
                 <p id="dashboard-subtitle">Loading…</p>
             </div>
             <div class="page-actions">
@@ -37,45 +37,20 @@
             </div>
         </div>
 
-        <section class="kpis">
-            <div class="card kpi">
-                <div class="kpi-icon"><i data-icon="calendar"></i></div>
-                <div><div class="kpi-label">Total events</div><div class="kpi-value" id="kpiTotal">–</div></div>
-            </div>
-            <div class="card kpi">
-                <div class="kpi-icon green"><i data-icon="activity"></i></div>
-                <div><div class="kpi-label">Live now</div><div class="kpi-value" id="kpiLive">–</div></div>
-            </div>
-            <div class="card kpi">
-                <div class="kpi-icon amber"><i data-icon="hourglass"></i></div>
-                <div><div class="kpi-label">Upcoming</div><div class="kpi-value" id="kpiUpcoming">–</div></div>
-            </div>
-            <div class="card kpi">
-                <div class="kpi-icon slate"><i data-icon="user"></i></div>
-                <div><div class="kpi-label">Managed by you</div><div class="kpi-value" id="kpiMine">–</div></div>
-            </div>
-        </section>
-
-        <section class="card">
-            <div class="card-head">
-                <div>
-                    <h2>Events</h2>
-                    <p>Leaderboards you can view and manage</p>
-                </div>
-            </div>
+        <section class="card" aria-label="Events">
             <div class="toolbar">
+                <div class="tabs" role="group" aria-label="Filter events" id="filterTabs">
+                    <button class="tab active" aria-pressed="true" data-filter="all">All <span class="count" data-count="all"></span></button>
+                    <button class="tab" aria-pressed="false" data-filter="live">Live <span class="count" data-count="live"></span></button>
+                    <button class="tab" aria-pressed="false" data-filter="upcoming">Upcoming <span class="count" data-count="upcoming"></span></button>
+                    <button class="tab" aria-pressed="false" data-filter="ended">Ended <span class="count" data-count="ended"></span></button>
+                    <button class="tab" aria-pressed="false" data-filter="mine">Mine <span class="count" data-count="mine"></span></button>
+                </div>
                 <label class="search">
                     <span class="sr-only">Search events</span>
                     <i data-icon="search" class="i-sm"></i>
-                    <input type="search" class="input" id="searchInput" placeholder="Search by name, slug or organizer…">
+                    <input type="search" class="input" id="searchInput" placeholder="Name, address or organizer">
                 </label>
-                <div class="tabs" role="tablist" id="filterTabs">
-                    <button class="tab active" data-filter="all">All <span class="count" data-count="all"></span></button>
-                    <button class="tab" data-filter="live">Live <span class="count" data-count="live"></span></button>
-                    <button class="tab" data-filter="upcoming">Upcoming <span class="count" data-count="upcoming"></span></button>
-                    <button class="tab" data-filter="ended">Ended <span class="count" data-count="ended"></span></button>
-                    <button class="tab" data-filter="mine">Mine <span class="count" data-count="mine"></span></button>
-                </div>
             </div>
             <div id="myEventsList" class="event-list">
                 <div class="skeleton"><div style="width:40%"></div><div style="width:65%"></div></div>
@@ -83,20 +58,20 @@
                 <div class="skeleton"><div style="width:45%"></div><div style="width:60%"></div></div>
             </div>
         </section>
-
-        <footer class="foot">
-            Created by <a href="https://meta.wikimedia.org/wiki/User:MdsShakil" target="_blank" rel="noopener">Shakil Hosen</a> ·
-            Source on <a href="https://github.com/shakil-mdshosen/wikimedia-live-leaderboard" target="_blank" rel="noopener">GitHub</a>
-        </footer>
     </main>
+
+    <footer class="foot">
+        <div class="wrap">
+            <span>Created by <a href="https://meta.wikimedia.org/wiki/User:MdsShakil" target="_blank" rel="noopener">Shakil Hosen</a></span>
+            <a href="https://github.com/shakil-mdshosen/wikimedia-live-leaderboard" target="_blank" rel="noopener">Source on GitHub</a>
+            <span class="right">Times are Bangladesh time (UTC+6)</span>
+        </div>
+    </footer>
 
     <!-- Create event drawer -->
     <aside class="drawer" id="createDrawer" aria-hidden="true" aria-labelledby="drawerTitle" role="dialog">
         <div class="drawer-head">
-            <div>
-                <h2 id="drawerTitle">Create new event</h2>
-                <p>Set up a live leaderboard for your edit-a-thon</p>
-            </div>
+            <h2 id="drawerTitle">New event</h2>
             <button class="icon-btn" data-close aria-label="Close"><i data-icon="x"></i></button>
         </div>
         <form id="createEventForm" class="drawer-body" novalidate>
@@ -163,7 +138,7 @@
                         <input type="datetime-local" class="input" id="evEnd" required>
                     </div>
                 </div>
-                <p class="hint">Your local time.</p>
+                <p class="hint">Bangladesh time (UTC+6).</p>
             </div>
 
             <div class="form-section">
@@ -211,13 +186,15 @@
                 return;
             }
             renderUserChip(currentUser);
-            const hour = new Date().getHours();
-            const part = hour < 12 ? 'morning' : hour < 18 ? 'afternoon' : 'evening';
-            document.getElementById('greeting').textContent = `Good ${part}, ${currentUser.username}`;
             document.getElementById('dashboard-subtitle').textContent =
                 currentUser.role === 'superadmin'
-                    ? 'Superadmin — you can manage every event.'
-                    : 'Event organizer — manage your events and editors.';
+                    ? 'You can manage every event.'
+                    : 'You can manage the events you created.';
+            // The home page's "Organize an event" button links here.
+            if (location.hash === '#new') {
+                history.replaceState(null, '', location.pathname);
+                openDrawer();
+            }
 
             loadMyEvents();
 
@@ -309,7 +286,10 @@
 
             document.getElementById('searchInput').addEventListener('input', renderEvents);
             document.querySelectorAll('#filterTabs .tab').forEach(tab => tab.addEventListener('click', () => {
-                document.querySelectorAll('#filterTabs .tab').forEach(t => t.classList.toggle('active', t === tab));
+                document.querySelectorAll('#filterTabs .tab').forEach(t => {
+                    t.classList.toggle('active', t === tab);
+                    t.setAttribute('aria-pressed', t === tab);
+                });
                 activeFilter = tab.dataset.filter;
                 renderEvents();
             }));
@@ -324,10 +304,6 @@
 
                 const counts = { all: allEvents.length, live: 0, upcoming: 0, ended: 0, mine: 0 };
                 allEvents.forEach(e => { counts[e._status]++; if (e.creator_username === currentUser.username) counts.mine++; });
-                document.getElementById('kpiTotal').textContent = counts.all;
-                document.getElementById('kpiLive').textContent = counts.live;
-                document.getElementById('kpiUpcoming').textContent = counts.upcoming;
-                document.getElementById('kpiMine').textContent = counts.mine;
                 Object.entries(counts).forEach(([k, v]) => {
                     const el = document.querySelector(`[data-count="${k}"]`);
                     if (el) el.textContent = v;
@@ -336,7 +312,7 @@
             } catch(e) {
                 console.error(e);
                 document.getElementById('myEventsList').innerHTML =
-                    `<div class="empty"><div class="empty-icon">${icon('alert')}</div><strong>Couldn't load events</strong><span>Check your connection and reload the page.</span></div>`;
+                    `<div class="empty"><strong>Couldn’t load the events</strong><span>Check your connection and reload the page.</span></div>`;
             }
         }
 
@@ -350,48 +326,37 @@
                     : activeFilter === 'mine' ? e.creator_username === currentUser.username
                     : e._status === activeFilter)
                 .filter(e => !q || [e.name, e.slug, e.creator_username, e.target_wikis].join(' ').toLowerCase().includes(q))
-                .sort((a, b) => order[a._status] - order[b._status]);
+                .sort((a, b) => order[a._status] - order[b._status]
+                    || (a._status === 'live' ? bdToMs(a.end_time) - bdToMs(b.end_time)
+                        : a._status === 'upcoming' ? bdToMs(a.start_time) - bdToMs(b.start_time)
+                        : bdToMs(b.end_time) - bdToMs(a.end_time)));
 
             if (rows.length === 0) {
                 const filtered = q || activeFilter !== 'all';
                 list.innerHTML = `
                     <div class="empty">
-                        <div class="empty-icon">${icon(filtered ? 'search' : 'inbox')}</div>
                         <strong>${filtered ? 'No matching events' : 'No events yet'}</strong>
                         <span>${filtered ? 'Try another search or filter.' : 'Create your first event to start tracking contributions.'}</span>
-                        ${filtered ? '' : `<button class="btn" style="margin-top:.5rem" onclick="document.getElementById('openCreate').click()">${icon('plus')}New event</button>`}
+                        ${filtered ? '' : `<button class="btn" onclick="document.getElementById('openCreate').click()">${icon('plus')}New event</button>`}
                     </div>`;
                 return;
             }
 
             list.innerHTML = rows.map(e => {
                 const slug = esc(e.slug);
-                const wikis = String(e.target_wikis || '').split(',').map(s => s.trim()).filter(Boolean);
-                const ranked = e.ranking_metric && e.ranking_metric !== 'total_edits'
-                    ? `<span class="badge badge-brand" title="Namespaces: ${esc(e.article_namespaces || '0')}">${icon('trophy', 'i-sm')}${esc(RANKING_LABELS[e.ranking_metric] || e.ranking_metric)}</span>` : '';
-                const timing = e._status === 'live' ? `Ends ${relTime(bdToMs(e.end_time))}`
-                    : e._status === 'upcoming' ? `Starts ${relTime(bdToMs(e.start_time))}`
-                    : `Ended ${fmtDate(e.end_time, false)}`;
-                const progress = e._status === 'live'
-                    ? `<div class="progress" title="${Math.round(eventProgress(e) * 100)}% elapsed"><div style="width:${(eventProgress(e) * 100).toFixed(1)}%"></div></div>` : '';
+                const wikis = splitList(e.target_wikis);
+                const timing = e._status === 'live' ? `<b>Ends ${esc(relTime(bdToMs(e.end_time)))}</b>, `
+                    : e._status === 'upcoming' ? `<b>Starts ${esc(relTime(bdToMs(e.start_time)))}</b>, ` : '';
                 const actions = canEdit(e) ? `
                     <a href="/event/${slug}/edit" class="btn btn-ghost btn-sm">${icon('settings', 'i-sm')}Manage</a>
                     <button class="icon-btn danger" title="Delete event" aria-label="Delete ${esc(e.name)}" onclick="deleteEvent('${slug}', this)">${icon('trash', 'i-sm')}</button>` : '';
                 return `
                     <article class="event-row">
+                        <div>${statusBadge(e._status)}</div>
                         <div>
-                            <div class="event-title">
-                                <a href="/event/${slug}">${esc(e.name)}</a>
-                                ${statusBadge(e._status)} ${ranked}
-                            </div>
-                            <div class="event-meta">
-                                <span>${icon('link', 'i-sm')}<span class="mono">/event/${slug}</span></span>
-                                <span>${icon('calendar', 'i-sm')}${fmtDate(e.start_time)} – ${fmtDate(e.end_time)}</span>
-                                <span>${icon('clock', 'i-sm')}${timing}</span>
-                                <span title="${esc(wikis.join(', '))}">${icon('globe', 'i-sm')}${wikis.length} wiki${wikis.length === 1 ? '' : 's'}</span>
-                                <span>${icon('user', 'i-sm')}${esc(e.creator_username)}</span>
-                            </div>
-                            ${progress}
+                            <h2 class="event-title"><a href="/event/${slug}">${esc(e.name)}</a></h2>
+                            <p class="event-meta">${timing}${esc(fmtRange(e.start_time, e.end_time))}</p>
+                            <p class="event-meta">Ranked by ${esc(RANK_UNITS[e.ranking_metric] || 'edits')} on <span title="${esc(wikis.join(', '))}">${wikis.length === 1 ? esc(wikis[0]) : `${wikis.length} wikis`}</span>, by ${esc(e.creator_username)}</p>
                         </div>
                         <div class="event-actions">
                             <a href="/event/${slug}" class="btn btn-ghost btn-sm">${icon('eye', 'i-sm')}View</a>
