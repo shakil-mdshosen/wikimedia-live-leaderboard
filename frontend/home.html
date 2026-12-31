@@ -4,204 +4,167 @@
     <meta charset="UTF-8">
     <meta name="viewport" content="width=device-width, initial-scale=1.0">
     <title>Wikimedia Live Leaderboard</title>
-    <meta name="description" content="Live leaderboards for Wikimedia edit-a-thons and campaigns: edits, uploads, articles and words, updated in real time.">
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-    <link rel="stylesheet" href="/app.css?v=4">
-    <script src="/app.js?v=4"></script>
+    <meta name="description" content="Live leaderboards for Wikimedia edit-a-thons and campaigns: edits, uploads, articles and words, updated every five minutes.">
+    <link rel="icon" href="/favicon.svg" type="image/svg+xml">
+    <link href="https://tools-static.wmflabs.org/fontcdn/css2?family=Anek+Bangla:wdth,wght@75..125,400..800&display=swap" rel="stylesheet">
+    <link rel="stylesheet" href="/app.css?v=5">
+    <script src="/app.js?v=5"></script>
 </head>
 <body class="app">
     <header class="topbar">
         <div class="topbar-inner">
             <a href="/" class="brand">
-                <img src="https://upload.wikimedia.org/wikipedia/commons/3/32/Dhaka_Wikimedia_Community_logo-vertical-en.svg" alt="">
+                <span class="brand-mark"><img src="https://upload.wikimedia.org/wikipedia/commons/3/32/Dhaka_Wikimedia_Community_logo-vertical-en.svg" alt=""></span>
                 <span>Live Leaderboard<small>Wikimedia events</small></span>
             </a>
             <nav class="nav-links">
-                <a href="/" class="nav-link active"><i data-icon="home"></i><span class="label-text">Events</span></a>
                 <a href="/dashboard" class="nav-link hidden" id="dashLink"><i data-icon="grid"></i><span class="label-text">Dashboard</span></a>
             </nav>
             <div class="topbar-spacer"></div>
-            <div id="auth-section" style="display:flex;align-items:center;gap:.5rem">
-                <a href="/oauth/login" class="btn btn-sm"><i data-icon="login" class="i-sm"></i>Log in with Wikimedia</a>
+            <div id="auth-section" class="user-chip">
+                <a href="/oauth/login" class="btn btn-ghost btn-sm"><span>Log in<span class="label-text"> with Wikimedia</span></span></a>
             </div>
         </div>
     </header>
 
-    <main class="page" style="padding-top:0">
-        <section class="hero">
+    <main class="page">
+        <section class="intro">
             <div>
-                <span class="eyebrow"><b>LIVE</b>Real-time stats from Wikimedia projects</span>
-                <h1>Leaderboards for <span class="gradient-text">edit-a-thons</span> that update while you edit.</h1>
-                <p class="lead">Follow every participant's edits, uploads, new articles and words across Wikipedia, Commons and other wikis — refreshed automatically during the event.</p>
-                <div class="hero-actions">
-                    <a href="#events" class="btn btn-lg"><i data-icon="trophy"></i>Browse events</a>
-                    <a href="/oauth/login" class="btn btn-ghost btn-lg" id="organizeBtn"><i data-icon="plus"></i>Organize an event</a>
-                </div>
+                <h1>Live leaderboards for Wikimedia events</h1>
+                <p>Edits, uploads, articles and words, updated every five minutes.</p>
             </div>
-            <div class="card hero-panel">
-                <div class="hero-stat">
-                    <div class="l"><i data-icon="activity" class="i-sm"></i>Live now</div>
-                    <div class="v" id="statLive">–</div>
-                </div>
-                <div class="hero-stat">
-                    <div class="l"><i data-icon="hourglass" class="i-sm"></i>Upcoming</div>
-                    <div class="v" id="statUpcoming">–</div>
-                </div>
-                <div class="hero-stat">
-                    <div class="l"><i data-icon="calendar" class="i-sm"></i>Events hosted</div>
-                    <div class="v" id="statTotal">–</div>
-                </div>
-                <div class="hero-stat">
-                    <div class="l"><i data-icon="globe" class="i-sm"></i>Wikis tracked</div>
-                    <div class="v" id="statWikis">–</div>
-                </div>
-                <div class="hero-stat wide" id="spotlight">
-                    <div class="kpi-icon green"><i data-icon="flag"></i></div>
-                    <div style="min-width:0">
-                        <div class="l" id="spotLabel">Loading…</div>
-                        <div style="font-weight:700;white-space:nowrap;overflow:hidden;text-overflow:ellipsis" id="spotName">&nbsp;</div>
-                    </div>
-                </div>
-            </div>
+            <a href="/oauth/login" class="btn" id="organizeBtn"><i data-icon="plus"></i>Organize an event</a>
         </section>
 
-        <section id="events">
-            <div class="section-head">
-                <div>
-                    <h2>Events</h2>
-                    <p>Pick an event to see its live leaderboard</p>
+        <div id="events">
+            <section class="home-section">
+                <h2>Live now</h2>
+                <div class="card">
+                    <div class="skeleton"><div style="width:30%"></div><div style="width:70%"></div><div style="width:50%"></div></div>
                 </div>
-                <div class="tabs" role="tablist" id="filterTabs">
-                    <button class="tab" data-filter="live">Live <span class="count" data-count="live"></span></button>
-                    <button class="tab" data-filter="upcoming">Upcoming <span class="count" data-count="upcoming"></span></button>
-                    <button class="tab" data-filter="ended">Past <span class="count" data-count="ended"></span></button>
-                    <button class="tab" data-filter="all">All <span class="count" data-count="all"></span></button>
-                </div>
-            </div>
-            <div id="eventsList" class="event-grid">
-                <div class="card skeleton" style="border-radius:var(--radius-lg)"><div style="width:30%"></div><div style="width:70%"></div><div style="width:50%"></div></div>
-                <div class="card skeleton" style="border-radius:var(--radius-lg)"><div style="width:30%"></div><div style="width:60%"></div><div style="width:45%"></div></div>
-                <div class="card skeleton" style="border-radius:var(--radius-lg)"><div style="width:30%"></div><div style="width:65%"></div><div style="width:40%"></div></div>
-            </div>
-        </section>
-
-        <footer class="foot">
-            Created by <a href="https://meta.wikimedia.org/wiki/User:MdsShakil" target="_blank" rel="noopener">Shakil Hosen</a> ·
-            Source on <a href="https://github.com/shakil-mdshosen/wikimedia-live-leaderboard" target="_blank" rel="noopener">GitHub</a> ·
-            Hosted on <a href="https://toolforge.org" target="_blank" rel="noopener">Wikimedia Toolforge</a>
-        </footer>
+            </section>
+        </div>
     </main>
+
+    <footer class="foot">
+        <div class="wrap">
+            <span>Created by <a href="https://meta.wikimedia.org/wiki/User:MdsShakil" target="_blank" rel="noopener">Shakil Hosen</a></span>
+            <a href="https://github.com/shakil-mdshosen/wikimedia-live-leaderboard" target="_blank" rel="noopener">Source on GitHub</a>
+            <a href="https://toolforge.org" target="_blank" rel="noopener">Hosted on Wikimedia Toolforge</a>
+        </div>
+    </footer>
 
     <script>
         hydrateIcons();
 
-        let events = [];
-        let filter = null;
+        const PAST_LIMIT = 8;       // past events shown before "Show all"
+        const PREVIEW_LIMIT = 6;    // live events that get a top-three preview
+        let showAllPast = false;
+        let groups = { live: [], upcoming: [], ended: [] };
 
-        function card(e) {
-            const slug = esc(e.slug);
-            const wikis = String(e.target_wikis || '').split(',').map(s => s.trim()).filter(Boolean);
-            const shown = wikis.slice(0, 3).map(w => `<span class="wiki-chip">${esc(w)}</span>`).join('');
-            const more = wikis.length > 3 ? `<span class="wiki-chip">+${wikis.length - 3}</span>` : '';
-            const timing = e._status === 'live' ? `Ends ${relTime(bdToMs(e.end_time))}`
-                : e._status === 'upcoming' ? `Starts ${relTime(bdToMs(e.start_time))}`
-                : `Ended ${fmtDate(e.end_time, false)}`;
-            const ranked = e.ranking_metric && e.ranking_metric !== 'total_edits'
-                ? `<span class="badge badge-brand">${icon('trophy', 'i-sm')}${esc(RANKING_LABELS[e.ranking_metric] || '')}</span>` : '';
-            const progress = e._status === 'live'
-                ? `<div class="progress" style="max-width:none;margin-top:0"><div style="width:${(eventProgress(e) * 100).toFixed(1)}%"></div></div>` : '';
+        const wikiText = (e) => {
+            const wikis = splitList(e.target_wikis);
+            return wikis.slice(0, 2).join(', ') + (wikis.length > 2 ? ` and ${wikis.length - 2} more` : '');
+        };
+
+        function liveCard(e) {
             return `
-                <article class="event-card ${e._status === 'live' ? 'is-live' : ''}">
-                    <div class="top">${statusBadge(e._status)}${ranked}</div>
-                    <h3><a href="/event/${slug}">${esc(e.name)}</a></h3>
-                    <div class="meta">
-                        <span>${icon('calendar', 'i-sm')}${fmtDate(e.start_time, false)} – ${fmtDate(e.end_time, false)}</span>
-                        <span>${icon('user', 'i-sm')}Organized by ${esc(e.creator_username)}</span>
+                <article class="live-card" data-slug="${esc(e.slug)}">
+                    <div class="live-card-head">
+                        <div class="top">${statusBadge('live')}<span>Ends ${esc(relTime(bdToMs(e.end_time)))}</span></div>
+                        <h3><a href="/event/${esc(e.slug)}">${esc(e.name)}</a></h3>
+                        <p class="sub">${esc(wikiText(e))}</p>
                     </div>
-                    <div class="wiki-chips">${shown}${more}</div>
-                    ${progress}
-                    <div class="foot-row">
-                        <span style="display:flex;align-items:center;gap:.4rem">${icon('clock', 'i-sm')}${timing}</span>
-                        <span class="go">Leaderboard ${icon('arrowRight', 'i-sm')}</span>
+                    <div class="edge"><i style="width:${(eventProgress(e) * 100).toFixed(1)}%"></i></div>
+                    <div class="live-card-body" data-board><span class="faint">Loading the top three…</span></div>
+                    <div class="live-card-foot">
+                        <span data-editors>By ${esc(e.creator_username)}</span>
+                        <span class="go">Full leaderboard ${icon('arrowRight', 'i-sm')}</span>
                     </div>
                 </article>`;
         }
 
-        function render() {
-            const list = document.getElementById('eventsList');
-            const order = { live: 0, upcoming: 1, ended: 2 };
-            const rows = events
-                .filter(e => filter === 'all' || e._status === filter)
-                .sort((a, b) => order[a._status] - order[b._status]
-                    || (a._status === 'upcoming' ? bdToMs(a.start_time) - bdToMs(b.start_time) : bdToMs(b.end_time) - bdToMs(a.end_time)));
-            if (!rows.length) {
-                const msg = { live: 'No events are running right now.', upcoming: 'No upcoming events yet.', ended: 'No past events yet.', all: 'No events yet.' }[filter];
-                list.innerHTML = `<div class="card empty" style="grid-column:1/-1"><div class="empty-icon">${icon('inbox')}</div><strong>${msg}</strong><span>Check the other tabs, or log in to organize one.</span></div>`;
-                return;
+        // Fill a live card with the event's current top three.
+        async function fillCard(e, previewed) {
+            const cardEl = [...document.querySelectorAll('.live-card')].find(c => c.dataset.slug === e.slug);
+            const board = cardEl.querySelector('[data-board]');
+            if (!previewed) { board.innerHTML = '<span class="faint">Open the leaderboard to see the scores.</span>'; return; }
+            try {
+                const res = await fetch(`/api/events/${encodeURIComponent(e.slug)}/live-stats?t=${Date.now()}`);
+                if (!res.ok) throw new Error();
+                const data = await res.json();
+                const unit = RANK_UNITS[e.ranking_metric] ? e.ranking_metric : 'total_edits';
+                const top = data.leaderboard.slice(0, 3).filter(r => r[unit] > 0);
+                board.innerHTML = top.length ? `<ol class="mini-board">${top.map((r, i) => `
+                    <li class="p${i + 1}">
+                        <span class="n" style="color:var(--place-ink)">${i + 1}</span>
+                        <span class="who">${esc(r.username)}</span>
+                        <span class="pts">${fmtNum(r[unit])} ${RANK_UNITS[unit]}</span>
+                        <span class="bar"><i style="width:${(r[unit] / top[0][unit] * 100).toFixed(1)}%"></i></span>
+                    </li>`).join('')}</ol>` : '<span class="faint">No contributions yet.</span>';
+                const n = data.global_stats.total_editors;
+                cardEl.querySelector('[data-editors]').textContent = `${fmtNum(n)} editor${n === 1 ? '' : 's'}`;
+            } catch (err) {
+                board.innerHTML = '<span class="faint">Open the leaderboard to see the scores.</span>';
             }
-            list.innerHTML = rows.map(card).join('');
         }
 
-        document.querySelectorAll('#filterTabs .tab').forEach(tab => tab.addEventListener('click', () => {
-            filter = tab.dataset.filter;
-            document.querySelectorAll('#filterTabs .tab').forEach(t => t.classList.toggle('active', t === tab));
-            render();
-        }));
+        function row(e) {
+            const timing = e._status === 'upcoming' ? `Starts ${relTime(bdToMs(e.start_time))}` : 'Final results';
+            return `
+                <article class="sched-row">
+                    <span class="when">${esc(fmtRange(e.start_time, e.end_time))}</span>
+                    <div>
+                        <h3><a href="/event/${esc(e.slug)}">${esc(e.name)}</a></h3>
+                        <p class="sub">${esc(wikiText(e))}</p>
+                    </div>
+                    <span class="timing">${esc(timing)}</span>
+                </article>`;
+        }
+
+        function render() {
+            const { live, upcoming, ended } = groups;
+            const section = (title, count, body) =>
+                `<section class="home-section"><h2>${title}${count ? ` <span>${count}</span>` : ''}</h2>${body}</section>`;
+            const past = showAllPast ? ended : ended.slice(0, PAST_LIMIT);
+
+            document.getElementById('events').innerHTML =
+                section('Live now', live.length, live.length
+                    ? `<div class="live-grid ${live.length === 1 ? 'single' : ''}">${live.map(liveCard).join('')}</div>`
+                    : `<div class="card empty"><strong>No event is live right now</strong><span>${upcoming.length
+                        ? `Next: ${esc(upcoming[0].name)}, starting ${esc(relTime(bdToMs(upcoming[0].start_time)))}.`
+                        : 'Organize the next edit-a-thon.'}</span></div>`) +
+                (upcoming.length ? section('Upcoming', upcoming.length, `<div class="card">${upcoming.map(row).join('')}</div>`) : '') +
+                (ended.length ? section('Past', ended.length, `<div class="card">${past.map(row).join('')}${ended.length > past.length
+                    ? `<button class="sched-more" id="morePast">Show all ${ended.length} past events</button>` : ''}</div>`) : '');
+
+            document.getElementById('morePast')?.addEventListener('click', () => { showAllPast = true; render(); });
+            live.forEach((e, i) => fillCard(e, i < PREVIEW_LIMIT));
+        }
 
         document.addEventListener('DOMContentLoaded', async () => {
-            // Auth state
-            try {
-                const meRes = await fetch('/api/me');
-                if (meRes.ok) {
-                    const me = await meRes.json();
-                    document.getElementById('auth-section').innerHTML = `
-                        <div id="userChip" class="user-chip hidden"></div>
-                        <button class="icon-btn" onclick="logout()" title="Log out" aria-label="Log out">${icon('logout')}</button>`;
-                    renderUserChip(me);
-                    document.getElementById('dashLink').classList.remove('hidden');
-                    const org = document.getElementById('organizeBtn');
-                    org.href = '/dashboard';
-                    org.innerHTML = icon('grid') + 'Go to dashboard';
-                }
-            } catch (e) {}
+            fetch('/api/me').then(r => r.ok ? r.json() : null).then(me => {
+                if (!me) return;
+                document.getElementById('auth-section').innerHTML = `
+                    <div id="userChip" class="user-chip hidden"></div>
+                    <button class="icon-btn" onclick="logout()" title="Log out" aria-label="Log out">${icon('logout')}</button>`;
+                renderUserChip(me);
+                document.getElementById('dashLink').classList.remove('hidden');
+                document.getElementById('organizeBtn').href = '/dashboard#new';
+            }).catch(() => {});
 
-            // Events
             try {
                 const res = await fetch(`/api/events?t=${Date.now()}`);
-                events = (await res.json()).map(e => ({ ...e, _status: eventStatus(e) }));
-                const counts = { all: events.length, live: 0, upcoming: 0, ended: 0 };
-                events.forEach(e => counts[e._status]++);
-                Object.entries(counts).forEach(([k, v]) => {
-                    const el = document.querySelector(`[data-count="${k}"]`);
-                    if (el) el.textContent = v;
-                });
-                document.getElementById('statLive').textContent = counts.live;
-                document.getElementById('statUpcoming').textContent = counts.upcoming;
-                document.getElementById('statTotal').textContent = counts.all;
-                const wikis = new Set();
-                events.forEach(e => String(e.target_wikis || '').split(',').map(s => s.trim()).filter(Boolean).forEach(w => wikis.add(w)));
-                document.getElementById('statWikis').textContent = wikis.size;
-
-                // Spotlight: the live event ending soonest, else the next one to start.
-                const live = events.filter(e => e._status === 'live').sort((a, b) => bdToMs(a.end_time) - bdToMs(b.end_time))[0];
-                const next = events.filter(e => e._status === 'upcoming').sort((a, b) => bdToMs(a.start_time) - bdToMs(b.start_time))[0];
-                const spot = live || next;
-                if (spot) {
-                    document.getElementById('spotLabel').textContent = live ? `Happening now · ends ${relTime(bdToMs(live.end_time))}` : `Next up · starts ${relTime(bdToMs(next.start_time))}`;
-                    document.getElementById('spotName').innerHTML = `<a href="/event/${esc(spot.slug)}">${esc(spot.name)}</a>`;
-                } else {
-                    document.getElementById('spotLabel').textContent = 'Nothing scheduled right now';
-                    document.getElementById('spotName').textContent = 'Organize the next edit-a-thon';
-                }
-
-                // Default tab: Live if anything is live, otherwise All.
-                const first = counts.live ? 'live' : 'all';
-                document.querySelector(`#filterTabs .tab[data-filter="${first}"]`).click();
+                if (!res.ok) throw new Error('Failed to load events');
+                (await res.json()).forEach(e => { e._status = eventStatus(e); groups[e._status].push(e); });
+                groups.live.sort((a, b) => bdToMs(a.end_time) - bdToMs(b.end_time));
+                groups.upcoming.sort((a, b) => bdToMs(a.start_time) - bdToMs(b.start_time));
+                groups.ended.sort((a, b) => bdToMs(b.end_time) - bdToMs(a.end_time));
+                render();
             } catch (e) {
                 console.error(e);
-                document.getElementById('eventsList').innerHTML =
-                    `<div class="card empty" style="grid-column:1/-1"><div class="empty-icon">${icon('alert')}</div><strong>Couldn't load events</strong><span>Please reload the page.</span></div>`;
+                document.getElementById('events').innerHTML =
+                    '<div class="card empty"><strong>Couldn’t load the events</strong><span>Check your connection and reload the page.</span></div>';
             }
         });
     </script>

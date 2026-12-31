@@ -15,7 +15,7 @@ This tool is built to run on **Wikimedia Cloud Services (Toolforge)**. It allows
 * **Optional Words-Created Ranking**: The organizer can also rank by **Words Created** — the words in the articles each editor created. Word counting follows Feather's logic (RIFAT712/feather-lite, `backend/internal/wikitext/wikitext.go`, ported to Python in `worker/wordcount.py`): the creation revision of each new article is fetched and its wikitext is cleaned (comments, references, templates, tables and other non-prose markup stripped) before counting whitespace-delimited words. The words of an article as the editor created it are counted, so later edits by others do not change the score.
 * **Leaderboard Columns (show / hide)**: When creating or editing an event, the organizer ticks which metric columns appear on the public board — Total Edits, File Uploads, Bytes Added, Articles Created, Words Created. The column the board ranks by is ticked automatically. Untick a column to hide it from the public leaderboard (stat cards follow the same setting). Old events keep their previous look: the base three columns, plus the ranking column for articles-/words-created events.
 * **Graceful Conclusion**: When an event's end time is reached, the UI automatically transitions to an "Event has ended" state, and the background poller stops querying the API for that event, safely preserving the final tallies in the database.
-* **Modern UI**: A responsive dark design shared by every page. The public leaderboard has a live countdown, a top-3 podium, rank-movement arrows between updates, an editor search, and a full-screen **Present** mode for projecting the board at an event.
+* **Scoreboard UI**: One design shared by every page, in the community logo's blue, green and red. The public leaderboard has a live countdown, the event's combined totals, a top three, and a bar for every editor's score. Rows slide and show arrows when ranks change, and a full-screen **Present** mode is there for projecting the board at an event. The home page shows each live event with its current top three. On phones the extra columns move under the editor's name, so nothing scrolls sideways.
 * **Light & Dark Themes**: Every page follows the device's light or dark setting by default. Visitors can pick System, Light or Dark from the theme menu in the top bar; the choice is remembered in the browser.
 
 ---
@@ -27,6 +27,7 @@ This tool is built to run on **Wikimedia Cloud Services (Toolforge)**. It allows
 * **Frontend**: Vanilla HTML / CSS / JavaScript (No build step required for frontend assets)
 * **Background Worker**: Custom Python continuous loop script (`worker/poller.py`)
 * **Deployment**: Toolforge Buildservice (Cloud Native Buildpacks)
+* **Fonts**: Anek Bangla (Latin + Bangla), loaded from Toolforge's own font mirror (`tools-static.wmflabs.org/fontcdn`), so visitors' browsers never contact Google.
 
 ### Directory Structure
 
@@ -43,6 +44,7 @@ wikimedia-live-leaderboard/
 │   ├── event.html     # The public, read-only live leaderboard
 │   ├── edit.html      # Admin-only page for editing event settings/editors
 │   ├── app.css        # Shared stylesheet for all pages
+│   ├── favicon.svg    # Browser tab icon
 │   └── app.js         # Shared helpers for all pages (icons, toasts, time, tags)
 ├── worker/
 │   └── poller.py      # Continuous script that queries Wikimedia APIs
