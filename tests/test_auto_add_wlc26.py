@@ -8,6 +8,7 @@ No network: the Feather/live fetches are replaced with fakes.
 
 import sys
 import unittest
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 sys.path.insert(0, __import__("os").path.dirname(__import__("os").path.dirname(__import__("os").path.abspath(__file__))))
@@ -43,11 +44,24 @@ class TestComputeMissing(unittest.TestCase):
 
 
 class TestContestOver(unittest.TestCase):
-    def test_last_day_still_runs(self):
-        self.assertFalse(contest_over("2026-12-31"))
+    @staticmethod
+    def dhaka(day, hour, minute):
+        return datetime(2027, 1, day, hour, minute, tzinfo=timezone(timedelta(hours=6)))
 
-    def test_after_end_stops(self):
-        self.assertTrue(contest_over("2027-01-01"))
+    def test_runs_after_midnight_until_the_end(self):
+        self.assertFalse(contest_over(self.dhaka(1, 0, 0)))
+        self.assertFalse(contest_over(self.dhaka(1, 5, 59)))
+
+    def test_one_more_run_catches_the_last_joiners(self):
+        self.assertFalse(contest_over(self.dhaka(1, 6, 10)))
+
+    def test_stops_after_that(self):
+        self.assertTrue(contest_over(self.dhaka(1, 6, 30)))
+        self.assertTrue(contest_over(self.dhaka(2, 0, 0)))
+
+    def test_same_moment_in_utc(self):
+        self.assertFalse(contest_over(datetime(2026, 12, 31, 23, 59, tzinfo=timezone.utc)))
+        self.assertTrue(contest_over(datetime(2027, 1, 1, 1, 0, tzinfo=timezone.utc)))
 
 
 class TestRun(unittest.TestCase):

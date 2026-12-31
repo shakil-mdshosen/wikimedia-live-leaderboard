@@ -4,10 +4,11 @@ Every run, compare the Feather contest fg3q participants (all six
 sub-contests) against the live leaderboard event wlc26 and add anyone
 missing, so new contributors appear on the board without manual work.
 
-TEMPORARY: for this event only. The contest ends 31 Dec 2026. The script
-refuses to run after that date, and the Toolforge cron job running it
-(jobs.yaml, wlc26-auto-add-editors) must be removed after 31 Dec 2026
-along with the 2-hourly monitoring cron.
+TEMPORARY: for this event only. The contest ends on 1 Jan 2027 at 05:59
+Bangladesh time (31 Dec 2026, 23:59 UTC). The script does nothing after
+LAST_RUN, and the Toolforge cron job running it (jobs.yaml,
+wlc26-auto-add-editors) must then be removed along with the 2-hourly
+monitoring cron.
 
 Runs on Toolforge as a cron job every 10 minutes:
     python3 scripts/auto_add_wlc26_editors.py
@@ -25,7 +26,7 @@ import sys
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime
+from datetime import datetime, timedelta
 from zoneinfo import ZoneInfo
 
 # --- Scoped to this event only -------------------------------------------
@@ -39,7 +40,11 @@ FEATHER_SUB_CONTESTS = {
     "xyid": "as.wikipedia.org",
 }
 LIVE_EVENT_SLUG = "wlc26"
-CONTEST_END_DATE = "2026-12-31"  # last day of the contest (Asia/Dhaka)
+DHAKA = ZoneInfo("Asia/Dhaka")
+CONTEST_END = datetime(2027, 1, 1, 5, 59, tzinfo=DHAKA)  # same as the live event
+# The job runs every 10 minutes: a little longer catches whoever joined last.
+# Their score still only counts work done before the end.
+LAST_RUN = CONTEST_END + timedelta(minutes=30)
 
 FEATHER_API = "https://feather.toolforge.org/api/contests"
 LIVE_BASE = os.environ.get("LIVE_BASE_URL", "https://live.toolforge.org").rstrip("/")
@@ -50,7 +55,7 @@ MAX_RETRIES = 3
 
 
 def log(message):
-    print(f"[{datetime.now(ZoneInfo('Asia/Dhaka')).strftime('%Y-%m-%d %H:%M:%S %Z')}] {message}", flush=True)
+    print(f"[{datetime.now(DHAKA).strftime('%Y-%m-%d %H:%M:%S %Z')}] {message}", flush=True)
 
 
 def fetch_json(url):
@@ -127,16 +132,14 @@ def add_editor(username):
         return False
 
 
-def contest_over(today=None):
-    """True once the contest has ended (checked in Asia/Dhaka)."""
-    if today is None:
-        today = datetime.now(ZoneInfo("Asia/Dhaka")).date().isoformat()
-    return today > CONTEST_END_DATE
+def contest_over(now=None):
+    """True once the contest has ended and the last joiners were added."""
+    return (now or datetime.now(DHAKA)) > LAST_RUN
 
 
 def run(dry_run=False, fetcher=fetch_json, adder=add_editor):
     if contest_over():
-        log(f"contest ended {CONTEST_END_DATE}; nothing to do (remove this job).")
+        log(f"contest ended {CONTEST_END:%Y-%m-%d %H:%M}; nothing to do (remove this job).")
         return 0
 
     feather = fetch_feather_usernames(fetcher)

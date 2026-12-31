@@ -8,7 +8,8 @@
   image: tool-live/tool-live:latest
   continuous: true
 # TEMPORARY (WLC26 only): auto-adds new Feather fg3q participants to event
-# wlc26 every 10 minutes. Remove after 31 Dec 2026, with the monitoring cron.
+# wlc26 every 10 minutes. Remove after 1 Jan 2027, 06:30 Bangladesh time, with
+# the monitoring cron.
 # Absolute path: Toolforge jobs run with cwd /data/project/live (the tool
 # home), not the repo checkout, so a relative scripts/... path fails with
 # "No such file or directory" (seen 4 Dec 2026: 22 failed runs).
