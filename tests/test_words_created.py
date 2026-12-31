@@ -6,7 +6,7 @@ Run from the repo root with the project venv:
 The poller tests mock the MediaWiki API (no network). The live test at the
 end cross-checks our word count against Feather's own reported word_count
 for real Wiki Loves Childhood 2026 articles; it is skipped if the network
-or Feather's API is unavailable, or if no unedited article is found.
+or Feather's API is unavailable.
 """
 import os
 import sqlite3
@@ -14,22 +14,18 @@ import subprocess
 import sys
 import tempfile
 import unittest
-from datetime import datetime
+from datetime import datetime, timedelta, timezone
 from unittest.mock import patch
 
 # Reuse the shared test DB setup / fake API from the articles tests.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_articles_created import _event, fake_get  # noqa: E402
+from test_articles_created import FakeResponse, _event, fake_get  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
+from worker import poller  # noqa: E402
 from worker.poller import fetch_user_stats, parse_display_columns  # noqa: E402
-from worker.wordcount import (  # noqa: E402
-    clean_wikitext,
-    count_refs,
-    count_words,
-    is_scriptio_continua,
-)
+from worker.wordcount import RULES_VERSION, count_refs, count_rendered_words  # noqa: E402
 from backend import database, models  # noqa: E402
 from backend.main import EventCreate, normalize_ranking_fields  # noqa: E402
 
@@ -37,75 +33,70 @@ TMPDIR = tempfile.mkdtemp(prefix="leaderboard-words-test-")
 
 
 class TestWordCountPort(unittest.TestCase):
-    """Feather's own test vectors (RIFAT712/feather-lite,
-    backend/internal/wikitext/wikitext_test.go) run against the Python port.
+    """Feather's own test cases (RIFAT712/feather-lite,
+    backend/internal/wikitext/htmlcount_test.go) run against the Python port.
     """
 
-    ARTICLE = """<!-- a comment with [[File:x.jpg]] and <ref>fake</ref> -->
-'''Dhaka''' is the [[capital|capital city]] of [[Bangladesh]].<ref name=a>Book, 2020</ref>
-[[File:Dhaka.jpg|thumb|A view of the city]]
-[[চিত্র:Local.jpg|thumb|স্থানীয় দৃশ্য]]
-{{Infobox place|name=Dhaka|country=Bangladesh|1=ignored}}
-== History ==
-* It grew quickly.<ref>Another source</ref>
-<math>x = y + 1</math>
-It has many people.<ref name=a />
-"""
+    def check(self, cases):
+        for name, page, want in cases:
+            with self.subTest(name):
+                self.assertEqual(count_rendered_words(page), want)
 
-    def test_cleaning_keeps_prose_strips_markup(self):
-        cleaned = clean_wikitext(self.ARTICLE)
-        for kept in ["Dhaka", "capital city", "It grew quickly", "many people"]:
-            self.assertIn(kept, cleaned)
-        for leaked in ["Infobox", "country", "fake", "x = y + 1"]:
-            self.assertNotIn(leaked, cleaned)
+    def test_counted_text(self):
+        self.check([
+            ("bengali sentence", "<p>ঢাকা বাংলাদেশের রাজধানী।</p>", 3),
+            ("references skipped", '<p>ঢাকা<sup class="reference">[১]</sup> শহর</p><div class="reflist"><ol class="references"><li>সূত্র বই</li></ol></div>', 2),
+            ("infobox label skipped, value counted", '<table class="infobox"><tbody><tr><th class="infobox-label">পরিচালক</th><td class="infobox-data">জেরেমি পোদেসওয়া</td></tr></tbody></table>', 2),
+            ("table cells not glued", "<table><tbody><tr><td>প্রথম</td><td>দ্বিতীয়</td></tr></tbody></table>", 2),
+            ("list items, hyphenated name is one word", "<ul><li>কারসিন রোজ - অ্যাম্বার ব্রাউন</li><li>লুনা-মেরি কাটিচ</li></ul>", 6),
+            ("ZWJ keeps a word together", "<p>র\u200d্যাব ও পুলিশ</p>", 3),
+            ("digits and Latin skipped on a Bengali page", "<p>২০২২ সালে Amber Brown মুক্তি পায় ১৫ জুলাই</p>", 4),
+            ("English page", "<p>Dhaka is the capital, founded in 1608.</p>", 6),
+            ("figure caption counted", '<figure><img src="x.jpg"><figcaption>নদীর দৃশ্য</figcaption></figure>', 2),
+            ("Japanese counts letters", "<p>東京は日本の首都</p>", 8),
+            ("Thai tone mark is not a word", "<p>ก่อน</p>", 3),
+            ("empty", "", 0),
+            ("abbreviation is one word", "<p>এ.সি.পি.এস. সংস্থা</p>", 2),
+            ("English contraction is one word", "<p>It doesn’t rain, it isn't cold.</p>", 6),
+            ("reference inside infobox value", '<table class="infobox"><tbody><tr><th class="infobox-label">দেশ</th><td>বাংলাদেশ<sup class="reference">[২]</sup></td></tr></tbody></table>', 1),
+            ("nested navbox leaves its siblings counted", '<table><tbody><tr><td>প্রথম <div class="navbox">বাদ</div> শেষ</td></tr></tbody></table>', 2),
+        ])
+
+    def test_generated_text_is_never_counted(self):
+        self.check([(page, page, 0) for page in [
+            '<table class="box-Unreferenced plainlinks metadata ambox ambox-content"><tbody><tr><td>এই নিবন্ধটিতে কোনো উৎস নেই</td></tr></tbody></table>',
+            '<div class="mbox-small">ছোট বার্তা</div>',
+            '<div class="navbox"><table><tbody><tr><td>সম্পর্কিত নিবন্ধ <span class="hatnote">আরও</span></td></tr></tbody></table></div>',
+            '<table class="vertical-navbox"><tbody><tr><td>ধারাবাহিক নিবন্ধ</td></tr></tbody></table>',
+            '<div class="hatnote">আরও দেখুন</div>',
+            '<div id="toc"><ul><li>১ ইতিহাস</li></ul></div>',
+            '<div class="toc">সূচিপত্র</div>',
+            '<span class="mw-editsection">সম্পাদনা</span>',
+            '<div class="catlinks">বিষয়শ্রেণী শহর</div>',
+            '<style>.বাংলা{}</style><script>var ক = "লেখা";</script>',
+            '<div class="mw-references-wrap"><ol><li>সূত্র</li></ol></div>',
+            '<table class="infobox"><tbody><tr><th class="infobox-header">শিরোনাম</th></tr><tr><th>লেবেল</th></tr></tbody></table>',
+        ]])
+
+    def test_feather_readme_example(self):
+        self.assertEqual(count_rendered_words("""<p><b>অ্যাম্বার ব্রাউন</b> একটি টিভি সিরিজ।<sup class="reference">[১]</sup></p>
+<table class="infobox">
+  <tr><th class="infobox-label">পরিচালক</th><td>বনি হান্ট</td></tr>
+</table>
+<ul><li>কারসিন রোজ - অ্যাম্বার ব্রাউন</li></ul>
+<p>২০২২ সালে Amber Brown মুক্তি পায়।</p>"""), 14)
+
+    def test_other_contest_languages(self):
+        self.check([
+            ("Assamese", "<p>অসম ভাৰতৰ এখন ৰাজ্য। Assam 2026</p>", 4),
+            ("Nepali", "<p>नेपालको राजधानी काठमाडौँ हो।</p>", 4),
+            ("Hausa", "<p>Yara sun ƙware a ɗakin karatu.</p>", 6),
+            ("Uzbek", "<p>Oʻzbekiston gʻarbiy viloyati.</p>", 3),
+        ])
 
     def test_refs(self):
-        self.assertEqual(count_refs(self.ARTICLE), 4)
-        self.assertEqual(count_refs(clean_wikitext(self.ARTICLE)), 0)
-
-    def test_multi_script_counting(self):
-        self.assertEqual(count_words("hello world"), 2)
-        self.assertEqual(count_words("ঢাকা বাংলাদেশের রাজধানী"), 3)
-        self.assertEqual(count_words("مرحبا بالعالم"), 2)
-        self.assertEqual(count_words("ঢাকা is Bangladesh"), 3)
-        self.assertEqual(count_words("ঢাকা।বাংলাদেশ"), 2)  # danda separates
-
-    def test_templates_stripped_including_nested(self):
-        self.assertEqual(count_words("{{Infobox|name=Dhaka|country=Bangladesh}}"), 0)
-        self.assertEqual(count_words("{{a|{{b|deep value}}|x=y}}"), 0)
-
-    def test_table_scaffolding_stripped(self):
-        table = """{| class="wikitable" style="text-align:center"
-|+ Districts of the city
-|-
-! scope="col" | Name !! scope="col" | People
-|-
-| rowspan="2" | Old town || 40000
-|-
-| style="background:#EAECF0" | New town || 51000
-|}"""
-        cleaned = clean_wikitext(table)
-        for leaked in ["wikitable", "class", "style", "scope", "rowspan", "text-align", "EAECF0"]:
-            self.assertNotIn(leaked, cleaned)
-        for kept in ["Districts of the city", "Old town", "New town", "People"]:
-            self.assertIn(kept, cleaned)
-
-    def test_scriptio_continua(self):
-        self.assertTrue(is_scriptio_continua("東京は日本の首都です。東京は日本の首都です。"))
-        self.assertFalse(is_scriptio_continua("Dhaka is the capital of Bangladesh."))
-
-    def test_self_closing_ref_does_not_swallow_prose(self):
-        article = (
-            'প্রথম বাক্য।<ref name="Princeton"/> দ্বিতীয় বাক্য এখানে আছে।<ref name="Princeton" /> '
-            "তৃতীয় বাক্য।<ref>{{Cite journal\n|title=Long title\n|journal=Some Journal\n|volume=5\n}}</ref> চতুর্থ বাক্য।\n"
-            "== তথ্যসূত্র ==\n<references>\n<ref name=\"Princeton\">Princeton source text</ref>\n</references>\n<references/>\n"
-        )
-        cleaned = clean_wikitext(article)
-        for want in ["প্রথম", "দ্বিতীয়", "তৃতীয়", "চতুর্থ"]:
-            self.assertIn(want, cleaned)
-        for leak in ["Princeton", "Journal", "title", "volume", "source"]:
-            self.assertNotIn(leak, cleaned)
-        self.assertEqual(count_words(article), 10)
+        self.assertEqual(count_refs(
+            "a<ref>x</ref> <ref name=b/> <!-- <ref>y</ref> --> <nowiki><ref></nowiki>"), 2)
 
 
 class TestParseDisplayColumns(unittest.TestCase):
@@ -134,41 +125,105 @@ class TestParseDisplayColumns(unittest.TestCase):
         )
 
 
+def parse_calls():
+    return [p["oldid"] for _, p in fake_get.calls if p.get("action") == "parse"]
+
+
 class TestFetchWords(unittest.TestCase):
     def setUp(self):
         fake_get.calls = []
+        poller.ensure_word_cache()
+        self.clear_saved_counts()
+        self.addCleanup(self.clear_saved_counts)
+
+    def clear_saved_counts(self):
+        with database.SessionLocal() as db:
+            db.query(models.RevisionWords).delete()
+            db.commit()
+
+    def saved(self):
+        with database.SessionLocal() as db:
+            return {(r.wiki, r.revid): r.words for r in db.query(models.RevisionWords)}
+
+    def fetch(self, get=fake_get, **event):
+        with patch("worker.poller.requests.get", side_effect=get):
+            return fetch_user_stats("SomeUser", _event(**event))
 
     def test_words_ranking_sums_across_wikis(self):
         """Creation-revision words summed across bnwiki + Commons."""
-        with patch("worker.poller.requests.get", side_effect=fake_get):
-            edits, uploads, bytes_added, articles, words = fetch_user_stats(
-                "SomeUser", _event(ranking_metric="words_created")
-            )
-        self.assertEqual((edits, uploads, bytes_added, articles, words), (5, 1, 330, 3, 11))
-        revision_calls = [p for _, p in fake_get.calls if p.get("prop") == "revisions"]
-        self.assertEqual(len(revision_calls), 2)  # one per wiki
-        self.assertEqual(revision_calls[0]["revids"], "101|102")
-        self.assertEqual(revision_calls[1]["revids"], "103")
+        self.assertEqual(self.fetch(ranking_metric="words_created"), (5, 1, 330, 3, 11))
+        self.assertEqual(sorted(parse_calls()), ["101", "102", "103"])
+        self.assertEqual(self.saved(), {
+            ("bn.wikipedia.org", 101): 6, ("bn.wikipedia.org", 102): 3,
+            ("commons.wikimedia.org", 103): 2,
+        })
+
+    def test_each_revision_is_counted_only_once(self):
+        first = self.fetch(ranking_metric="words_created")
+        fake_get.calls = []
+        self.assertEqual(self.fetch(ranking_metric="words_created"), first)
+        self.assertEqual(parse_calls(), [])
+
+    def test_counts_saved_with_old_rules_are_redone(self):
+        with database.SessionLocal() as db:
+            db.add(models.RevisionWords(wiki="bn.wikipedia.org", revid=101, rules=RULES_VERSION - 1, words=999))
+            db.commit()
+        self.assertEqual(self.fetch(ranking_metric="words_created")[4], 11)
+        self.assertEqual(self.saved()[("bn.wikipedia.org", 101)], 6)
+
+    def test_failed_page_raises_and_is_not_saved(self):
+        def failing(url, params=None, **kwargs):
+            if params.get("oldid") == "102":
+                return FakeResponse({"error": {"code": "ratelimited", "info": "slow down"}})
+            return fake_get(url, params, **kwargs)
+
+        with self.assertRaisesRegex(RuntimeError, "ratelimited"):
+            self.fetch(failing, ranking_metric="words_created")
+        self.assertNotIn(("bn.wikipedia.org", 102), self.saved())
+
+    def test_deleted_revision_counts_nothing(self):
+        def gone(url, params=None, **kwargs):
+            if params.get("oldid") == "102":
+                return FakeResponse({"error": {"code": "nosuchrevid", "info": "gone"}})
+            return fake_get(url, params, **kwargs)
+
+        self.assertEqual(self.fetch(gone, ranking_metric="words_created")[4], 8)
+        self.assertNotIn(("bn.wikipedia.org", 102), self.saved())
 
     def test_words_column_shown_counts_words_even_for_total_edits(self):
-        with patch("worker.poller.requests.get", side_effect=fake_get):
-            _, _, _, articles, words = fetch_user_stats(
-                "SomeUser",
-                _event(ranking_metric="total_edits",
-                       display_columns="total_edits, words_created"),
-            )
+        _, _, _, articles, words = self.fetch(
+            ranking_metric="total_edits", display_columns="total_edits, words_created")
         self.assertEqual((articles, words), (3, 11))
 
     def test_words_not_counted_when_column_hidden(self):
-        """Articles ranking without the words column: no revision fetch."""
-        with patch("worker.poller.requests.get", side_effect=fake_get):
-            _, _, _, articles, words = fetch_user_stats(
-                "SomeUser", _event(ranking_metric="articles_created")
-            )
+        """Articles ranking without the words column: no page is fetched."""
+        _, _, _, articles, words = self.fetch(ranking_metric="articles_created")
         self.assertEqual((articles, words), (3, 0))
-        self.assertEqual(
-            [p for _, p in fake_get.calls if p.get("prop") == "revisions"], []
-        )
+        self.assertEqual(parse_calls(), [])
+
+
+class TestFinalPoll(unittest.TestCase):
+    """A round takes minutes, so an event must still be polled after its end."""
+
+    @classmethod
+    def setUpClass(cls):
+        models.Base.metadata.create_all(bind=database.engine)
+        now = datetime.now(timezone.utc).replace(tzinfo=None) + timedelta(hours=6)  # stored as UTC+6
+        db = database.SessionLocal()
+        for slug, ended_ago in [("just-ended", timedelta(minutes=30)), ("long-ended", timedelta(hours=3))]:
+            event = models.Event(slug=slug, name=slug, start_time=now - timedelta(days=2),
+                                 end_time=now - ended_ago, target_wikis="bn.wikipedia.org")
+            event.editors.append(models.EventEditor(username=f"{slug}-editor"))
+            db.add(event)
+        db.commit()
+        db.close()
+
+    def test_polls_after_the_end_then_stops(self):
+        with patch("worker.poller.fetch_user_stats", return_value=(7, 0, 0, 0, 0)) as fetch, patch("builtins.print"):
+            poller.poll_all_active_events()
+        polled = [call.args[0] for call in fetch.call_args_list]
+        self.assertIn("just-ended-editor", polled)
+        self.assertNotIn("long-ended-editor", polled)
 
 
 class TestWordsRankingValidation(unittest.TestCase):
@@ -311,65 +366,34 @@ class TestMigrateV4(unittest.TestCase):
 
 
 class TestLiveFeatherCrossCheck(unittest.TestCase):
-    def test_our_count_matches_feather_for_unedited_articles(self):
-        """Our port must agree with Feather's reported word_count on the
-        same article. Only articles never edited since creation are used,
-        so Feather's count (from the creation revision) is unambiguous."""
+    def test_our_count_matches_feather(self):
+        """Our port must agree with the word_count Feather reports. Feather
+        counts the latest version, so this compares that version."""
         import requests
 
         headers = {"User-Agent": "WikimediaLiveLeaderboard/2.0 test"}
         try:
             articles = requests.get(
-                "https://feather.toolforge.org/api/contests/fg3q/articles",
+                "https://feather.toolforge.org/api/contests/bvyq/articles?limit=20",
                 timeout=20, headers=headers,
             ).json()["items"]
         except Exception as e:  # noqa: BLE001 - network may be unavailable
             self.skipTest(f"Feather API unavailable: {e}")
+        api = "https://bn.wikipedia.org/w/api.php"
         checked = 0
-        for item in articles:
-            if checked >= 3:
-                break
-            if not item.get("word_count_verified"):
-                continue
-            wiki = item["wiki_url"]
-            title = item["title"]
+        for item in articles[:3]:
             try:
-                res = requests.get(
-                    f"{wiki}/w/api.php",
-                    params={
-                        "action": "query", "format": "json", "formatversion": "2",
-                        "prop": "revisions", "titles": title,
-                        "rvprop": "ids|content", "rvslots": "main",
-                        "rvdir": "newer", "rvlimit": 1,
-                    },
-                    headers=headers, timeout=20,
-                )
-                res.raise_for_status()
-                page = res.json()["query"]["pages"][0]
-                first = page["revisions"][0]
-                # Latest revision too: only use the article if untouched
-                # since creation (first rev == latest rev).
-                latest = requests.get(
-                    f"{wiki}/w/api.php",
-                    params={
-                        "action": "query", "format": "json", "formatversion": "2",
-                        "prop": "revisions", "titles": title,
-                        "rvprop": "ids", "rvlimit": 1,
-                    },
-                    headers=headers, timeout=20,
-                ).json()["query"]["pages"][0]["revisions"][0]
-                if first["revid"] != latest["revid"]:
-                    continue
-                content = first["slots"]["main"]["content"]
+                page = requests.get(api, params={
+                    "action": "query", "format": "json", "formatversion": "2",
+                    "prop": "revisions", "titles": item["title"], "rvprop": "ids", "rvlimit": 1,
+                }, headers=headers, timeout=20).json()["query"]["pages"][0]
+                ours = poller.fetch_rendered_word_count(api, page["revisions"][0]["revid"])
             except Exception as e:  # noqa: BLE001
                 self.skipTest(f"wiki API unavailable: {e}")
-            self.assertEqual(
-                count_words(content), item["word_count"],
-                f"{title} on {wiki}: our count vs Feather's {item['word_count']}",
-            )
+            self.assertEqual(ours, item["word_count"], item["title"])
             checked += 1
-        if checked == 0:
-            self.skipTest("no unedited verified article found to compare")
+        if not checked:
+            self.skipTest("Feather returned no articles to compare")
 
 
 if __name__ == "__main__":
