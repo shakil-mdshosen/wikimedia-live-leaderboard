@@ -12,7 +12,7 @@ This tool is built to run on **Wikimedia Cloud Services (Toolforge)**. It allows
 * **Wikimedia OAuth 2.0 Integration**: Secure login using Wikimedia accounts. Only the event creator or the superadmin can manage an event.
 * **Live Stats Polling**: A continuous backend worker queries Wikimedia APIs every 5 minutes. The frontend pulls these stats every 30 seconds to provide a "live" feel.
 * **Optional Articles-Created Ranking**: When creating or editing an event, the organizer can choose to rank the leaderboard by **Articles Created** instead of total edits. Only new pages created in the chosen namespaces during the event period are counted — namespace **0** (the main / article namespace) by default, e.g. `0, 118` also counts Drafts. This is opt-in; events without it behave exactly as before. A user's contributions are summed across all of the event's target wikis into one combined total, so the same user on several projects appears once.
-* **Optional Words-Created Ranking**: The organizer can also rank by **Words Created** — the words in the articles each editor created. Word counting follows Feather's logic (RIFAT712/feather-lite, `backend/internal/wikitext/wikitext.go`, ported to Python in `worker/wordcount.py`): the creation revision of each new article is fetched and its wikitext is cleaned (comments, references, templates, tables and other non-prose markup stripped) before counting whitespace-delimited words. The words of an article as the editor created it are counted, so later edits by others do not change the score.
+* **Optional Words-Created Ranking**: The organizer can also rank by **Words Created** — the words in the articles each editor created. Word counting follows Feather's rules (RIFAT712/feather-lite, `backend/internal/wikitext/htmlcount.go`, ported to Python in `worker/wordcount.py`): words are counted in the page as readers see it. Paragraphs, headings, lists, tables, infobox values and captions count; references, banners, navigation boxes, infobox labels, numbers, and Latin-only words on a page in another script do not. The words of an article as the editor created it are counted, so later edits do not change the score. Each article needs one page request, so its count is saved in the `revision_words` table and never fetched again.
 * **Leaderboard Columns (show / hide)**: When creating or editing an event, the organizer ticks which metric columns appear on the public board — Total Edits, File Uploads, Bytes Added, Articles Created, Words Created. The column the board ranks by is ticked automatically. Untick a column to hide it from the public leaderboard (stat cards follow the same setting). Old events keep their previous look: the base three columns, plus the ranking column for articles-/words-created events.
 * **Graceful Conclusion**: When an event's end time is reached, the UI automatically transitions to an "Event has ended" state, and the background poller stops querying the API for that event, safely preserving the final tallies in the database.
 * **Scoreboard UI**: One design shared by every page, in the community logo's blue, green and red. The public leaderboard has a live countdown, the event's combined totals, a top three, and a bar for every editor's score. Rows slide and show arrows when ranks change, and a full-screen **Present** mode is there for projecting the board at an event. The home page shows each live event with its current top three. On phones the extra columns move under the editor's name, so nothing scrolls sideways.
@@ -104,10 +104,10 @@ The background poller (`worker/poller.py`) is responsible for fetching stats fro
 toolforge jobs load jobs.yaml
 ```
 
-You can check the logs of the background worker at any time:
+It runs inside the tool's built image, so build the image (step 3) first. You can check that it is running, and its logs, at any time:
 ```bash
-cat ~/stream-listener.err
-cat ~/stream-listener.out
+toolforge jobs list
+toolforge jobs logs stream-listener
 ```
 
 ---
@@ -124,13 +124,17 @@ toolforge build start https://github.com/shakil-mdshosen/wikimedia-live-leaderbo
 toolforge webservice buildservice restart --mount all
 ```
 
-### Changing the Background Poller (`worker/poller.py`)
-If you modify the logic that calculates edits or file uploads, you only need to flush and restart the continuous job:
+### Changing the Background Poller (`worker/`)
+The poller runs from the same built image as the website. After changing anything in `worker/` or `backend/`, rebuild and restart both:
 ```bash
-cd ~/src
-git pull
-toolforge jobs flush
-toolforge jobs load jobs.yaml
+toolforge build start https://github.com/shakil-mdshosen/wikimedia-live-leaderboard.git
+# Wait for SUCCESS...
+toolforge webservice buildservice restart --mount all
+toolforge jobs restart stream-listener
+```
+If the word-counting rules changed (`RULES_VERSION` in `worker/wordcount.py`), count the running event's articles before restarting, so its scores change in one step:
+```bash
+toolforge jobs run prefill-words --image tool-live/tool-live:latest --command "python3 worker/prefill_words.py <event-slug>"
 ```
 
 ---

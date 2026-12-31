@@ -1,4 +1,4 @@
-from sqlalchemy import Column, Integer, String, DateTime, Boolean, ForeignKey, Text
+from sqlalchemy import BigInteger, Column, Integer, String, DateTime, Boolean, ForeignKey, Text
 from sqlalchemy.orm import relationship
 from backend.database import Base
 import datetime
@@ -69,3 +69,14 @@ class EventEditor(Base):
     words_created = Column(Integer, default=0)
     
     event = relationship("Event", back_populates="editors")
+
+class RevisionWords(Base):
+    """Word count of one article revision. Counting needs one page request per
+    article and a revision never changes, so each is counted only once."""
+    __tablename__ = "revision_words"
+
+    wiki = Column(String(100), primary_key=True)
+    revid = Column(BigInteger, primary_key=True, autoincrement=False)
+    # wordcount.RULES_VERSION used; counts made with other rules are redone.
+    rules = Column(Integer, nullable=False)
+    words = Column(Integer, nullable=False)

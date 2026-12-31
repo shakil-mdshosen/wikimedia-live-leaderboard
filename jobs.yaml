@@ -1,7 +1,11 @@
 ---
+# Runs inside the tool's own built image: it has the Python packages, and
+# worker/ is in its working directory. The plain python3.11 image has neither
+# (the job failed from 3 to 31 Dec 2026). After every build, run
+# `toolforge jobs restart stream-listener` so it uses the new code.
 - name: stream-listener
   command: python3 worker/poller.py
-  image: python3.11
+  image: tool-live/tool-live:latest
   continuous: true
 # TEMPORARY (WLC26 only): auto-adds new Feather fg3q participants to event
 # wlc26 every 10 minutes. Remove after 31 Dec 2026, with the monitoring cron.

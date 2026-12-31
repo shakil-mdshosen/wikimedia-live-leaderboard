@@ -55,7 +55,7 @@ class FakeResponse:
 
 # Per-wiki canned API data: (edits, articles, uploads, bytes)
 # edits = sizediffs of the plain usercontribs call; articles = new pages.
-# REV_CONTENT maps creation revids to wikitext for the word-count fetch.
+# REV_CONTENT maps creation revids to rendered HTML for the word-count fetch.
 WIKI_DATA = {
     "bn.wikipedia.org": {
         "edits": [{"sizediff": 100}, {"sizediff": -50}, {"sizediff": 200}],
@@ -69,9 +69,9 @@ WIKI_DATA = {
     },
 }
 REV_CONTENT = {
-    101: "Dhaka is the capital of Bangladesh",  # 6 words
-    102: "ঢাকা বাংলাদেশের রাজধানী",  # 3 words
-    103: "{{Infobox|name=Dhaka}} hello world",  # 2 words
+    101: "<p>Dhaka is the capital of Bangladesh</p>",  # 6 words
+    102: "<p>ঢাকা বাংলাদেশের রাজধানী</p>",  # 3 words
+    103: '<div class="navbox">Dhaka</div><p>hello world</p>',  # 2 words
 }
 
 
@@ -80,12 +80,8 @@ def fake_get(url, params=None, headers=None, **kwargs):
     fake_get.calls.append((url, dict(params or {})))
     wiki = url.split("https://", 1)[1].split("/w/api.php")[0]
     data = WIKI_DATA[wiki]
-    if params.get("prop") == "revisions":
-        pages = []
-        for rid in str(params.get("revids", "")).split("|"):
-            content = REV_CONTENT.get(int(rid), "")
-            pages.append({"revisions": [{"slots": {"main": {"content": content}}}]})
-        return FakeResponse({"query": {"pages": pages}})
+    if params.get("action") == "parse":
+        return FakeResponse({"parse": {"text": REV_CONTENT[int(params["oldid"])]}})
     if params.get("ucshow") == "new":
         return FakeResponse({"query": {"usercontribs": data["articles"]}})
     if params.get("list") == "logevents":

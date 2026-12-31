@@ -2,19 +2,21 @@ import time
 import requests
 import sys
 import os
-from datetime import datetime, timezone
+from concurrent.futures import ThreadPoolExecutor, as_completed
+from datetime import datetime, timedelta, timezone
 
 # Bulletproof path resolution so it can import backend regardless of where it's run from
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
 from sqlalchemy.orm import Session
-from backend.database import SessionLocal
+from sqlalchemy.exc import IntegrityError
+from backend.database import SessionLocal, engine
 from backend import models
 
 try:
-    from worker.wordcount import count_words
+    from worker.wordcount import RULES_VERSION, count_rendered_words
 except ImportError:  # run as a script from inside worker/
-    from wordcount import count_words
+    from wordcount import RULES_VERSION, count_rendered_words
 
 HEADERS = {
     "User-Agent": "WikimediaLiveLeaderboard/2.0 (https://github.com/shakil-mdshosen/wikimedia-live-leaderboard; mds.shakil@example.com)"
@@ -80,34 +82,90 @@ def parse_display_columns(value, ranking_metric="total_edits") -> list[str]:
     return [m for m in DISPLAY_METRICS if m in cols]
 
 
-def fetch_words_for_revisions(api_url: str, revids: list[int]) -> int:
+# Seconds to wait for one API answer, so a stuck request cannot stop the job.
+REQUEST_TIMEOUT = 60
+# Pages rendered at the same time when many articles are new. Kept low: each
+# one makes the wiki parse a whole page.
+PARSE_WORKERS = 3
+# How long after its end an event is still polled. One round over a large event
+# takes several minutes, so this must be long enough for a round to start.
+FINAL_POLL_GRACE = timedelta(hours=1)
+# The wiki no longer shows this revision; it counts 0 words.
+GONE_ERRORS = ("nosuchrevid", "missingtitle", "permissiondenied")
+
+
+def fetch_rendered_word_count(api_url: str, revid: int):
+    """Words in one revision, from its rendered HTML (action=parse), the way
+    Feather asks for it. None when the revision is gone. Any other failure
+    raises: there is no fallback count."""
+    response = requests.get(api_url, params={
+        "action": "parse",
+        "oldid": str(revid),
+        "prop": "text",
+        "disableeditsection": "1",
+        "disabletoc": "1",
+        "disablelimitreport": "1",
+        "format": "json",
+        "formatversion": "2",
+    }, headers=HEADERS, timeout=REQUEST_TIMEOUT)
+    response.raise_for_status()
+    data = response.json()
+    error = data.get("error")
+    if error:
+        if error.get("code") in GONE_ERRORS:
+            return None
+        raise RuntimeError(f"parse of revision {revid} failed: {error.get('code')}: {error.get('info')}")
+    return count_rendered_words(data["parse"]["text"])
+
+
+def ensure_word_cache():
+    """Create the saved-counts table on databases made before it existed."""
+    models.RevisionWords.__table__.create(bind=engine, checkfirst=True)
+
+
+def _save_word_count(db, wiki: str, revid: int, words: int):
+    db.merge(models.RevisionWords(wiki=wiki, revid=revid, rules=RULES_VERSION, words=words))
+    try:
+        db.commit()
+    except IntegrityError:  # another process saved the same revision first
+        db.rollback()
+
+
+def fetch_words_for_revisions(wiki: str, api_url: str, revids: list[int]) -> int:
     """Count words in the given revisions, using Feather's word counting.
 
     The revids are the creation revisions of articles the user created, so
-    this counts the words of each article as the user created it — the same
-    thing Feather reports for a submission (its FetchPageInfo counts the
-    first revision). Fetched in batches of 50 (the API's revids limit).
+    this counts the words of each article as the user created it. Counts are
+    saved as they arrive, so an interrupted round continues where it stopped.
     """
-    total = 0
-    for i in range(0, len(revids), 50):
-        batch = revids[i : i + 50]
-        params = {
-            "action": "query",
-            "format": "json",
-            "formatversion": "2",
-            "prop": "revisions",
-            "revids": "|".join(str(r) for r in batch),
-            "rvprop": "content",
-            "rvslots": "main",
-        }
-        response = requests.get(api_url, params=params, headers=HEADERS)
-        response.raise_for_status()
-        data = response.json()
-        for page in data.get("query", {}).get("pages", []):
-            for rev in page.get("revisions", []) or []:
-                content = rev.get("slots", {}).get("main", {}).get("content") or ""
-                total += count_words(content)
-    return total
+    revids = list(dict.fromkeys(revids))
+    db = SessionLocal()
+    try:
+        known = {}
+        for i in range(0, len(revids), 500):
+            rows = db.query(models.RevisionWords).filter(
+                models.RevisionWords.wiki == wiki,
+                models.RevisionWords.revid.in_(revids[i : i + 500]),
+                models.RevisionWords.rules == RULES_VERSION,
+            )
+            known.update((row.revid, row.words) for row in rows)
+        db.commit()  # do not hold a transaction open during the requests
+
+        missing = [r for r in revids if r not in known]
+        if missing:
+            pool = ThreadPoolExecutor(max_workers=PARSE_WORKERS)
+            try:
+                futures = {pool.submit(fetch_rendered_word_count, api_url, r): r for r in missing}
+                for future in as_completed(futures):
+                    words = future.result()
+                    if words is not None:
+                        known[futures[future]] = words
+                        _save_word_count(db, wiki, futures[future], words)
+            finally:
+                pool.shutdown(cancel_futures=True)
+        return sum(known.values())
+    finally:
+        db.close()
 
 
 def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int, int, int]:
@@ -123,7 +181,6 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
     
     # Event times are stored as Bangladesh Local Time (UTC+6) in the database.
     # We must convert them to UTC for the Wikimedia API (UTC = BD - 6 hours)
-    from datetime import timedelta
     start_utc = event.start_time - timedelta(hours=6)
     end_utc = event.end_time - timedelta(hours=6)
     
@@ -179,7 +236,7 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
         
         # Paginate through contributions
         while True:
-            response = requests.get(api_url, params=edit_params, headers=HEADERS)
+            response = requests.get(api_url, params=edit_params, headers=HEADERS, timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
             data = response.json()
             contribs = data.get("query", {}).get("usercontribs", [])
@@ -201,7 +258,7 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
         # them to the configured namespaces (0 = main / article namespace).
         # Counted per wiki and summed, like total_edits above. The creation
         # revision IDs are kept so the words in each article as created can
-        # be counted below, exactly as Feather counts a submission.
+        # be counted below.
         if count_articles:
             article_params = {
                 "action": "query",
@@ -218,7 +275,7 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
             }
             creation_revids = []
             while True:
-                response = requests.get(api_url, params=article_params, headers=HEADERS)
+                response = requests.get(api_url, params=article_params, headers=HEADERS, timeout=REQUEST_TIMEOUT)
                 response.raise_for_status()
                 data = response.json()
                 contribs = data.get("query", {}).get("usercontribs", [])
@@ -231,7 +288,7 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
                 else:
                     break
             if count_words and creation_revids:
-                words_created += fetch_words_for_revisions(api_url, creation_revids)
+                words_created += fetch_words_for_revisions(wiki, api_url, creation_revids)
 
         # 2. Fetch Log Events (specifically for Uploads)
         # Note: If the event only targets non-Commons, this might return 0 uploads, which is fine.
@@ -248,7 +305,7 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
         }
         
         while True:
-            response = requests.get(api_url, params=log_params, headers=HEADERS)
+            response = requests.get(api_url, params=log_params, headers=HEADERS, timeout=REQUEST_TIMEOUT)
             response.raise_for_status()
             data = response.json()
             logs = data.get("query", {}).get("logevents", [])
@@ -275,11 +332,11 @@ def poll_all_active_events():
         events = db.query(models.Event).all()
         
         for event in events:
-            # Skip if the event has been over for more than 6 minutes
-            # We allow a 6-minute grace period to do one final poll after the event ends
-            from datetime import timedelta
+            # Keep polling for a while after the end, so a round that starts
+            # after the end always records the final tallies. fetch_user_stats
+            # only counts up to the end time, so extra rounds are harmless.
             end_utc = event.end_time - timedelta(hours=6)
-            if now_utc > end_utc + timedelta(minutes=6):
+            if now_utc > end_utc + FINAL_POLL_GRACE:
                 print(f"Skipping ended event: {event.name} ({event.slug})")
                 continue
                 
@@ -303,6 +360,7 @@ def poll_all_active_events():
 
 if __name__ == "__main__":
     print("Starting Multi-Tenant 5-minute poller...")
+    ensure_word_cache()
     while True:
         try:
             print(f"[{datetime.utcnow().isoformat()}] Running polling cycle...")
