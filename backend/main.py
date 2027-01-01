@@ -215,11 +215,13 @@ def delete_event(slug: str, current_user: models.User = Depends(get_current_user
     return {"message": "Event deleted"}
 
 @app.post("/api/events/{slug}/editors")
-def add_event_editor(slug: str, editor_data: EditorAdd, db: Session = Depends(database.get_db)):
+def add_event_editor(slug: str, editor_data: EditorAdd, current_user: models.User = Depends(get_current_user), db: Session = Depends(database.get_db)):
     event = db.query(models.Event).filter(models.Event.slug == slug).first()
     if not event:
         raise HTTPException(status_code=404, detail="Event not found")
-        
+
+    check_event_access(event, current_user)
+
     username = editor_data.username.strip()
     if not username:
         raise HTTPException(status_code=400, detail="Username cannot be empty")
