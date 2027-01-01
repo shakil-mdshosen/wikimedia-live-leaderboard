@@ -19,7 +19,7 @@ from unittest.mock import patch
 
 # Reuse the shared test DB setup / fake API from the articles tests.
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from test_articles_created import FakeResponse, _event, fake_get  # noqa: E402
+from test_articles_created import PAGE_HISTORY, REV_CONTENT, FakeResponse, _event, fake_get  # noqa: E402
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 
@@ -129,6 +129,10 @@ def parse_calls():
     return [p["oldid"] for _, p in fake_get.calls if p.get("action") == "parse"]
 
 
+def history_calls():
+    return [p for _, p in fake_get.calls if p.get("prop") == "revisions"]
+
+
 class TestFetchWords(unittest.TestCase):
     def setUp(self):
         fake_get.calls = []
@@ -150,7 +154,7 @@ class TestFetchWords(unittest.TestCase):
             return fetch_user_stats("SomeUser", _event(**event))
 
     def test_words_ranking_sums_across_wikis(self):
-        """Creation-revision words summed across bnwiki + Commons."""
+        """Words in created articles summed across bnwiki + Commons."""
         self.assertEqual(self.fetch(ranking_metric="words_created"), (5, 1, 330, 3, 11))
         self.assertEqual(sorted(parse_calls()), ["101", "102", "103"])
         self.assertEqual(self.saved(), {
@@ -189,6 +193,49 @@ class TestFetchWords(unittest.TestCase):
 
         self.assertEqual(self.fetch(gone, ranking_metric="words_created")[4], 8)
         self.assertNotIn(("bn.wikipedia.org", 102), self.saved())
+
+    def test_text_added_during_the_event_counts(self):
+        """Saved as a stub, written later: the last version is counted, and a
+        new version is counted again in the next round."""
+        with patch.dict(REV_CONTENT, {111: "<p>ঢাকা বাংলাদেশের রাজধানী ও বৃহত্তম শহর এখন</p>", 121: "<p>ঢাকা শহর</p>"}):
+            with patch.dict(PAGE_HISTORY, {1: PAGE_HISTORY[1] + [(111, "2026-12-02T17:59:59Z")]}):
+                self.assertEqual(self.fetch(ranking_metric="words_created"), (5, 1, 330, 3, 12))
+                self.assertEqual(sorted(parse_calls()), ["102", "103", "111"])
+            with patch.dict(PAGE_HISTORY, {1: PAGE_HISTORY[1] + [(121, "2026-12-02T18:00:00Z")]}):
+                self.assertEqual(self.fetch(ranking_metric="words_created")[4], 7)
+
+    def test_edits_after_the_end_do_not_count(self):
+        with patch.dict(REV_CONTENT, {111: "<p>ঢাকা শহর</p>"}), patch.dict(PAGE_HISTORY, {
+            1: PAGE_HISTORY[1] + [(111, "2026-12-02T12:00:00Z"), (112, "2026-12-02T18:00:01Z"), (113, "2026-12-09T00:00:00Z")],
+            2: PAGE_HISTORY[2] + [(122, "2026-12-05T00:00:00Z")],
+        }):
+            self.assertEqual(self.fetch(ranking_metric="words_created")[4], 7)
+        self.assertEqual(sorted(parse_calls()), ["102", "103", "111"])
+        # One request per wiki, and one for each page edited after the end.
+        self.assertEqual(sorted(p["pageids"] for p in history_calls()), ["1", "1|2", "2", "3"])
+
+    def test_page_missing_from_the_history_uses_its_creation(self):
+        with patch.dict(PAGE_HISTORY):
+            del PAGE_HISTORY[2]
+            self.assertEqual(self.fetch(ranking_metric="words_created")[4], 11)
+
+    def test_history_is_read_in_batches(self):
+        creations = {pageid: 1000 + pageid for pageid in range(1, 121)}
+        history = {pageid: [(2000 + pageid, "2026-12-01T00:00:00Z")] for pageid in creations}
+        with patch.dict(PAGE_HISTORY, history), patch("worker.poller.requests.get", side_effect=fake_get):
+            revids = poller.fetch_last_revisions("https://bn.wikipedia.org/w/api.php", creations, "2026-12-02T18:00:00Z")
+        self.assertEqual(revids, [2000 + pageid for pageid in creations])
+        self.assertEqual([len(p["pageids"].split("|")) for p in history_calls()], [50, 50, 20])
+
+    def test_failed_history_raises(self):
+        """A failed answer must not look like 'nothing was added'."""
+        def failing(url, params=None, **kwargs):
+            if params.get("prop") == "revisions":
+                return FakeResponse({"error": {"code": "ratelimited", "info": "slow down"}})
+            return fake_get(url, params, **kwargs)
+
+        with self.assertRaisesRegex(RuntimeError, "ratelimited"):
+            self.fetch(failing, ranking_metric="words_created")
 
     def test_words_column_shown_counts_words_even_for_total_edits(self):
         _, _, _, articles, words = self.fetch(
@@ -367,15 +414,16 @@ class TestMigrateV4(unittest.TestCase):
 
 class TestLiveFeatherCrossCheck(unittest.TestCase):
     def test_our_count_matches_feather(self):
-        """Our port must agree with the word_count Feather reports. Feather
-        counts the latest version, so this compares that version."""
+        """Our count must agree with the word_count Feather reports: the last
+        version saved before the contest's end."""
         import requests
 
         headers = {"User-Agent": "WikimediaLiveLeaderboard/2.0 test"}
         try:
+            contest = "https://feather.toolforge.org/api/contests/bvyq"
+            end = requests.get(contest, timeout=20, headers=headers).json()["end_date"]
             articles = requests.get(
-                "https://feather.toolforge.org/api/contests/bvyq/articles?limit=20",
-                timeout=20, headers=headers,
+                f"{contest}/articles?limit=20", timeout=20, headers=headers,
             ).json()["items"]
         except Exception as e:  # noqa: BLE001 - network may be unavailable
             self.skipTest(f"Feather API unavailable: {e}")
@@ -387,7 +435,8 @@ class TestLiveFeatherCrossCheck(unittest.TestCase):
                     "action": "query", "format": "json", "formatversion": "2",
                     "prop": "revisions", "titles": item["title"], "rvprop": "ids", "rvlimit": 1,
                 }, headers=headers, timeout=20).json()["query"]["pages"][0]
-                ours = poller.fetch_rendered_word_count(api, page["revisions"][0]["revid"])
+                creation = {page["pageid"]: page["revisions"][0]["revid"]}
+                ours = poller.fetch_rendered_word_count(api, poller.fetch_last_revisions(api, creation, end)[0])
             except Exception as e:  # noqa: BLE001
                 self.skipTest(f"wiki API unavailable: {e}")
             self.assertEqual(ours, item["word_count"], item["title"])

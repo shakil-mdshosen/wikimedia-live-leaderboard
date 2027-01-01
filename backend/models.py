@@ -62,8 +62,9 @@ class EventEditor(Base):
     # event's target wikis into this single per-user row, so one user
     # contributing on several projects is counted once, with a combined total.
     articles_created = Column(Integer, default=0)
-    # Words in the articles the user created (their creation revisions),
-    # counted with Feather's word-count logic (worker/wordcount.py).
+    # Words in the articles the user created (the last version of each saved
+    # before the event's end), counted with Feather's word-count logic
+    # (worker/wordcount.py).
     # Only populated when the event ranks by words_created or shows the
     # words column; otherwise 0. Summed across wikis like the other stats.
     words_created = Column(Integer, default=0)
