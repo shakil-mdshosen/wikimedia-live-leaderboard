@@ -55,16 +55,18 @@ class FakeResponse:
 
 # Per-wiki canned API data: (edits, articles, uploads, bytes)
 # edits = sizediffs of the plain usercontribs call; articles = new pages.
-# REV_CONTENT maps creation revids to rendered HTML for the word-count fetch.
+# REV_CONTENT maps revids to rendered HTML for the word-count fetch.
+# PAGE_HISTORY maps page IDs to their versions, oldest first. The events made
+# by _event() end at 2026-12-02T18:00:00Z.
 WIKI_DATA = {
     "bn.wikipedia.org": {
         "edits": [{"sizediff": 100}, {"sizediff": -50}, {"sizediff": 200}],
-        "articles": [{"title": "A", "revid": 101}, {"title": "B", "revid": 102}],
+        "articles": [{"title": "A", "pageid": 1, "revid": 101}, {"title": "B", "pageid": 2, "revid": 102}],
         "uploads": [{"title": "File:X.jpg"}],
     },
     "commons.wikimedia.org": {
         "edits": [{"sizediff": 10}, {"sizediff": 20}],
-        "articles": [{"title": "C", "revid": 103}],
+        "articles": [{"title": "C", "pageid": 3, "revid": 103}],
         "uploads": [],
     },
 }
@@ -73,6 +75,23 @@ REV_CONTENT = {
     102: "<p>ঢাকা বাংলাদেশের রাজধানী</p>",  # 3 words
     103: '<div class="navbox">Dhaka</div><p>hello world</p>',  # 2 words
 }
+PAGE_HISTORY = {
+    1: [(101, "2026-12-01T10:00:00Z")],
+    2: [(102, "2026-12-01T11:00:00Z")],
+    3: [(103, "2026-12-01T12:00:00Z")],
+}
+
+
+def fake_revisions(params):
+    """prop=revisions: the latest version of each page, or with rvstart the
+    latest one up to that time. A page not in PAGE_HISTORY was deleted."""
+    pages = []
+    for pageid in map(int, params["pageids"].split("|")):
+        found = [{"revid": r, "timestamp": t} for r, t in PAGE_HISTORY.get(pageid, [])
+                 if t <= params.get("rvstart", "9999")]
+        pages.append({"pageid": pageid, "revisions": found[-1:]} if found
+                     else {"pageid": pageid, "missing": True})
+    return FakeResponse({"query": {"pages": pages}})
 
 
 def fake_get(url, params=None, headers=None, **kwargs):
@@ -82,6 +101,8 @@ def fake_get(url, params=None, headers=None, **kwargs):
     data = WIKI_DATA[wiki]
     if params.get("action") == "parse":
         return FakeResponse({"parse": {"text": REV_CONTENT[int(params["oldid"])]}})
+    if params.get("prop") == "revisions":
+        return fake_revisions(params)
     if params.get("ucshow") == "new":
         return FakeResponse({"query": {"usercontribs": data["articles"]}})
     if params.get("list") == "logevents":

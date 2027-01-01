@@ -84,6 +84,8 @@ def parse_display_columns(value, ranking_metric="total_edits") -> list[str]:
 
 # Seconds to wait for one API answer, so a stuck request cannot stop the job.
 REQUEST_TIMEOUT = 60
+# Pages asked for in one API request (the limit for normal accounts).
+PAGE_BATCH = 50
 # Pages rendered at the same time when many articles are new. Kept low: each
 # one makes the wiki parse a whole page.
 PARSE_WORKERS = 3
@@ -131,12 +133,58 @@ def _save_word_count(db, wiki: str, revid: int, words: int):
         db.rollback()
 
 
+def fetch_page_revisions(api_url: str, pageids: list[int], **params) -> dict[int, dict]:
+    """The revision asked for of each page (its latest one by default), by page ID."""
+    response = requests.get(api_url, params={
+        "action": "query",
+        "prop": "revisions",
+        "pageids": "|".join(str(p) for p in pageids),
+        "rvprop": "ids|timestamp",
+        "format": "json",
+        "formatversion": "2",
+        **params,
+    }, headers=HEADERS, timeout=REQUEST_TIMEOUT)
+    response.raise_for_status()
+    data = response.json()
+    if "query" not in data:
+        raise RuntimeError(f"reading page versions failed: {data.get('error')}")
+    return {p["pageid"]: p["revisions"][0] for p in data["query"]["pages"] if p.get("revisions")}
+
+
+def fetch_last_revisions(api_url: str, creations: dict[int, int], end_str: str) -> list[int]:
+    """The last revision of each article saved up to the event's end.
+
+    Feather counts this version too: an article keeps counting while it is
+    being written, and edits made after the end change nothing. creations maps
+    page IDs to creation revisions; that one is used when the wiki no longer
+    shows another. Pages are followed by ID, so a move does not matter.
+    """
+    last, edited_later = dict(creations), []
+    pageids = list(creations)
+    for i in range(0, len(pageids), PAGE_BATCH):
+        latest = fetch_page_revisions(api_url, pageids[i : i + PAGE_BATCH])
+        for pageid, revision in latest.items():
+            if revision["timestamp"] <= end_str:  # same format, so this compares times
+                last[pageid] = revision["revid"]
+            else:
+                edited_later.append(pageid)
+
+    # The API gives an older version for one page at a time only.
+    if edited_later:
+        with ThreadPoolExecutor(max_workers=PARSE_WORKERS) as pool:
+            for found in pool.map(
+                lambda p: fetch_page_revisions(api_url, [p], rvstart=end_str, rvdir="older", rvlimit=1),
+                edited_later,
+            ):
+                last.update((pageid, revision["revid"]) for pageid, revision in found.items())
+    return list(last.values())
+
+
 def fetch_words_for_revisions(wiki: str, api_url: str, revids: list[int]) -> int:
     """Count words in the given revisions, using Feather's word counting.
 
-    The revids are the creation revisions of articles the user created, so
-    this counts the words of each article as the user created it. Counts are
-    saved as they arrive, so an interrupted round continues where it stopped.
+    Counts are saved as they arrive, so an interrupted round continues where
+    it stopped.
     """
     revids = list(dict.fromkeys(revids))
     db = SessionLocal()
@@ -256,9 +304,8 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
         # ranks by their words, or shows the words column).
         # ucshow=new keeps only new-page creations and ucnamespace restricts
         # them to the configured namespaces (0 = main / article namespace).
-        # Counted per wiki and summed, like total_edits above. The creation
-        # revision IDs are kept so the words in each article as created can
-        # be counted below.
+        # Counted per wiki and summed, like total_edits above. The page IDs
+        # are kept so the words in each article can be counted below.
         if count_articles:
             article_params = {
                 "action": "query",
@@ -273,7 +320,7 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
                 "ucshow": "new",
                 "ucnamespace": "|".join(str(ns) for ns in article_namespaces),
             }
-            creation_revids = []
+            creations = {}  # page ID -> creation revision
             while True:
                 response = requests.get(api_url, params=article_params, headers=HEADERS, timeout=REQUEST_TIMEOUT)
                 response.raise_for_status()
@@ -281,14 +328,15 @@ def fetch_user_stats(username: str, event: models.Event) -> tuple[int, int, int,
                 contribs = data.get("query", {}).get("usercontribs", [])
                 articles_created += len(contribs)
                 for c in contribs:
-                    if c.get("revid"):
-                        creation_revids.append(c["revid"])
+                    if c.get("revid") and c.get("pageid"):
+                        creations[c["pageid"]] = c["revid"]
                 if "continue" in data:
                     article_params.update(data["continue"])
                 else:
                     break
-            if count_words and creation_revids:
-                words_created += fetch_words_for_revisions(wiki, api_url, creation_revids)
+            if count_words and creations:
+                revids = fetch_last_revisions(api_url, creations, end_str)
+                words_created += fetch_words_for_revisions(wiki, api_url, revids)
 
         # 2. Fetch Log Events (specifically for Uploads)
         # Note: If the event only targets non-Commons, this might return 0 uploads, which is fine.
